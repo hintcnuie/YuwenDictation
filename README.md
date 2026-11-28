@@ -9,6 +9,7 @@
 - 仓库：私有（private）
 - 看板：[YuwenDictation — MVP Kanban](https://github.com/users/hintcnuie/projects/2)
   - 首次打开 `Kanban` 视图后，点一次 `Group by → Status`（GitHub API 不支持写分组），即可看到 Backlog / Ready / In Progress / In Review / Done / Blocked 列。
+  - 另有 `Human Review Queue` 视图，已过滤为 `status:"In Review"`，专门放待人工 Review 的任务。
 - Sprint 0：9 个技术验证 Issue，全部 `Ready`
 - MVP-1：11 个用户故事 + 22 个开发任务，见 [Issue 映射](docs/github-issue-map.md)
 - 当前进行中：`T-M1-001 初始化仓库与工程骨架`（#1，等待人工 Review）
