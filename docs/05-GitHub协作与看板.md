@@ -4,8 +4,10 @@
 |---|---|
 | 仓库 | https://github.com/hintcnuie/YuwenDictation（private） |
 | 看板 | https://github.com/users/hintcnuie/projects/2 |
-| 看板视图 | `Kanban`（Board，按 Status 分组） |
+| 看板视图 | `Kanban`（Board；需一次性在 UI 中设置 `Group by → Status`） |
 | 里程碑 | Sprint 0 — 技术验证 / MVP-1 — 听写闯关核心 / MVP-2 — 拍照评分 |
+
+> **一次性设置（API 限制）**：GitHub Projects 的公开 API 不支持写入看板分组。`Kanban` 视图已创建；首次打开后，在视图右上角点击 `Group by → Status`，即可显示 Backlog / Ready / In Progress / In Review / Done / Blocked 列。之后无需再设置。
 
 ---
 
