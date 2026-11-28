@@ -1,5 +1,6 @@
 #import "MainViewController.h"
 
+#import <QuartzCore/QuartzCore.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #include <algorithm>
@@ -15,7 +16,9 @@
 #import "AppPaths.h"
 #import "AudioService.h"
 #import "CameraService.h"
+#import "MascotButton.h"
 #import "PdfSheetService.h"
+#import "PinyinService.h"
 #import "ProgressStore.h"
 #import "TtsService.h"
 #import "VisionOcrService.h"
@@ -27,29 +30,72 @@ static const CGFloat kHeaderH = 64;
 static const CGFloat kPageH = 696;
 
 static NSColor* YWDBG() {
-    return [NSColor colorWithSRGBRed:0.055 green:0.094 blue:0.153 alpha:1.0];
+    return [NSColor colorWithSRGBRed:0.918 green:0.957 blue:0.992 alpha:1.0];
 }
 static NSColor* YWDCard() {
-    return [NSColor colorWithSRGBRed:0.086 green:0.165 blue:0.267 alpha:1.0];
+    return [NSColor colorWithSRGBRed:1.0 green:1.0 blue:1.0 alpha:1.0];
 }
 static NSColor* YWDHeader() {
-    return [NSColor colorWithSRGBRed:0.043 green:0.075 blue:0.125 alpha:1.0];
+    return [NSColor colorWithSRGBRed:0.843 green:0.918 blue:0.996 alpha:1.0];
+}
+static NSColor* YWDHeaderDeep() {
+    return [NSColor colorWithSRGBRed:0.741 green:0.866 blue:0.980 alpha:1.0];
 }
 static NSColor* YWDText() {
-    return [NSColor colorWithSRGBRed:0.91 green:0.94 blue:0.98 alpha:1.0];
+    return [NSColor colorWithSRGBRed:0.075 green:0.180 blue:0.290 alpha:1.0];
 }
 static NSColor* YWDDim() {
-    return [NSColor colorWithSRGBRed:0.58 green:0.66 blue:0.76 alpha:1.0];
+    return [NSColor colorWithSRGBRed:0.333 green:0.463 blue:0.588 alpha:1.0];
 }
 static NSColor* YWDAccent() {
-    return [NSColor colorWithSRGBRed:0.18 green:0.83 blue:0.75 alpha:1.0];
+    return [NSColor colorWithSRGBRed:0.078 green:0.467 blue:0.824 alpha:1.0];
+}
+static NSColor* YWDAccentSoft() {
+    return [NSColor colorWithSRGBRed:0.843 green:0.918 blue:0.996 alpha:1.0];
 }
 static NSColor* YWDYellow() {
-    return [NSColor colorWithSRGBRed:0.98 green:0.75 blue:0.28 alpha:1.0];
+    return [NSColor colorWithSRGBRed:0.780 green:0.482 blue:0.020 alpha:1.0];
 }
 static NSColor* YWDRed() {
-    return [NSColor colorWithSRGBRed:0.94 green:0.45 blue:0.42 alpha:1.0];
+    return [NSColor colorWithSRGBRed:0.776 green:0.235 blue:0.208 alpha:1.0];
 }
+static NSColor* YWDBorder() {
+    return [NSColor colorWithSRGBRed:0.702 green:0.831 blue:0.949 alpha:1.0];
+}
+static NSColor* YWDCodeBG() {
+    return [NSColor colorWithSRGBRed:0.957 green:0.980 blue:1.0 alpha:1.0];
+}
+static NSColor* YWDCodeText() {
+    return [NSColor colorWithSRGBRed:0.102 green:0.251 blue:0.400 alpha:1.0];
+}
+
+@interface YWDGradientView : NSView
+@end
+
+@implementation YWDGradientView
+
+- (BOOL)wantsUpdateLayer {
+    return YES;
+}
+
+- (CALayer*)makeBackingLayer {
+    return [CAGradientLayer layer];
+}
+
+- (void)updateLayer {
+    [super updateLayer];
+    CAGradientLayer* gradient = (CAGradientLayer*)self.layer;
+    gradient.colors = @[
+        (__bridge id)[NSColor colorWithSRGBRed:0.976 green:0.992 blue:1.0 alpha:1.0].CGColor,
+        (__bridge id)[NSColor colorWithSRGBRed:0.890 green:0.941 blue:0.992 alpha:1.0].CGColor,
+        (__bridge id)[NSColor colorWithSRGBRed:0.824 green:0.902 blue:0.980 alpha:1.0].CGColor,
+    ];
+    gradient.locations = @[@0.0, @0.55, @1.0];
+    gradient.startPoint = CGPointMake(0.0, 1.0);
+    gradient.endPoint = CGPointMake(1.0, 0.0);
+}
+
+@end
 
 static NSString* S(const std::string& s) {
     return [NSString stringWithUTF8String:s.c_str()] ?: @"";
@@ -116,6 +162,7 @@ struct LessonRef {
     std::string _lastLevelId;
     NSString* _lastPraise;
     NSString* _lastSuggestion;
+    NSTimer* _mascotHideTimer;
 }
 
 @property (nonatomic, strong) ProgressStore* store;
@@ -128,8 +175,12 @@ struct LessonRef {
 @property (nonatomic, strong) NSView* pageContainer;
 @property (nonatomic, strong) NSView* currentPage;
 @property (nonatomic, strong) NSTextField* statsLabel;
+@property (nonatomic, strong) MascotButton* mascot;
+@property (nonatomic, strong) NSView* mascotBubble;
+@property (nonatomic, strong) NSTextField* mascotBubbleLabel;
 
 @property (nonatomic, strong) NSTextField* dictationProgressLabel;
+@property (nonatomic, strong) NSTextField* dictationPinyinLabel;
 @property (nonatomic, strong) NSTextField* dictationStatusLabel;
 @property (nonatomic, strong) NSProgressIndicator* dictationProgress;
 @property (nonatomic, strong) NSButton* pauseButton;
@@ -149,13 +200,12 @@ struct LessonRef {
 @implementation MainViewController
 
 - (void)loadView {
-    self.view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, kWindowW, kWindowH)];
+    self.view = [[YWDGradientView alloc] initWithFrame:NSMakeRect(0, 0, kWindowW, kWindowH)];
 }
 
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.wantsLayer = YES;
-    self.view.layer.backgroundColor = YWDBG().CGColor;
     _photoRows = [NSMutableArray array];
     _dictationIndex = 0;
     _isReview = NO;
@@ -216,9 +266,13 @@ struct LessonRef {
     NSView* card = [[NSView alloc] initWithFrame:frame];
     card.wantsLayer = YES;
     card.layer.backgroundColor = YWDCard().CGColor;
-    card.layer.cornerRadius = 12;
+    card.layer.cornerRadius = 14;
     card.layer.borderWidth = 1;
-    card.layer.borderColor = [NSColor colorWithWhite:1 alpha:0.08].CGColor;
+    card.layer.borderColor = YWDBorder().CGColor;
+    card.layer.shadowColor = [NSColor colorWithSRGBRed:0.15 green:0.40 blue:0.66 alpha:0.18].CGColor;
+    card.layer.shadowRadius = 10;
+    card.layer.shadowOffset = CGSizeMake(0, -2);
+    card.layer.shadowOpacity = 1;
     return card;
 }
 
@@ -227,12 +281,22 @@ struct LessonRef {
                                                               kWindowW, kHeaderH)];
     header.wantsLayer = YES;
     header.layer.backgroundColor = YWDHeader().CGColor;
+    header.layer.borderWidth = 1;
+    header.layer.borderColor = YWDHeaderDeep().CGColor;
     header.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
     [self.view addSubview:header];
 
+    NSString* logoPath = [YWDImagesDirectory() stringByAppendingPathComponent:@"logo.png"];
+    self.mascot = [[MascotButton alloc] initWithImagePath:logoPath];
+    self.mascot.frame = NSMakeRect(12, 8, 48, 48);
+    self.mascot.target = self;
+    self.mascot.action = @selector(mascotTapped:);
+    self.mascot.toolTip = @"点我和小葵打个招呼";
+    [header addSubview:self.mascot];
+
     NSTextField* title = [self labelWithText:@"汉字探险 · 四年级上册"
-                                       frame:NSMakeRect(20, 20, 400, 26)
-                                        font:[NSFont systemFontOfSize:21 weight:NSFontWeightBold]
+                                       frame:NSMakeRect(70, 20, 330, 26)
+                                        font:[NSFont systemFontOfSize:20 weight:NSFontWeightBold]
                                        color:YWDText()];
     [header addSubview:title];
 
@@ -264,9 +328,30 @@ struct LessonRef {
 
     self.pageContainer = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, kWindowW, kPageH)];
     self.pageContainer.wantsLayer = YES;
-    self.pageContainer.layer.backgroundColor = YWDBG().CGColor;
+    self.pageContainer.layer.backgroundColor = [NSColor clearColor].CGColor;
     self.pageContainer.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     [self.view addSubview:self.pageContainer];
+
+    self.mascotBubble = [[NSView alloc] initWithFrame:NSMakeRect(292, 18, 516, 42)];
+    self.mascotBubble.wantsLayer = YES;
+    self.mascotBubble.layer.backgroundColor =
+        [NSColor colorWithSRGBRed:1.0 green:1.0 blue:1.0 alpha:0.96].CGColor;
+    self.mascotBubble.layer.cornerRadius = 15;
+    self.mascotBubble.layer.borderWidth = 1;
+    self.mascotBubble.layer.borderColor = YWDBorder().CGColor;
+    self.mascotBubble.layer.shadowColor = [NSColor colorWithWhite:0.1 alpha:0.18].CGColor;
+    self.mascotBubble.layer.shadowRadius = 8;
+    self.mascotBubble.layer.shadowOffset = CGSizeMake(0, -2);
+    self.mascotBubble.layer.shadowOpacity = 1;
+    self.mascotBubble.hidden = YES;
+    [self.view addSubview:self.mascotBubble];
+
+    self.mascotBubbleLabel = [self labelWithText:@""
+                                           frame:NSMakeRect(16, 10, 484, 22)
+                                            font:[NSFont systemFontOfSize:14 weight:NSFontWeightSemibold]
+                                           color:YWDText()];
+    self.mascotBubbleLabel.alignment = NSTextAlignmentCenter;
+    [self.mascotBubble addSubview:self.mascotBubbleLabel];
 
     [self updateStats];
 }
@@ -286,6 +371,51 @@ struct LessonRef {
                                                              _profile.totalStars(),
                                                              _profile.xp,
                                                              _profile.coins];
+}
+
+#pragma mark - Mascot
+
+- (void)mascotTapped:(id)sender {
+    NSArray<NSString*>* lines = @[
+        @"小葵在基地等你，写对一个词就充一格能量！",
+        @"听不清就按“重播”，把拼音看清楚再写。",
+        @"写完先自己检查一遍，再拍照，会更稳。",
+        @"慢慢写，写对比写快更重要。",
+        @"今天的努力，会变成明天的星星。",
+    ];
+    [self showMascotMessage:lines[arc4random_uniform((uint32_t)lines.count)]];
+}
+
+- (void)showMascotMessage:(NSString*)message {
+    if (message.length == 0) return;
+    [self.mascot pulse];
+    self.mascotBubbleLabel.stringValue = message;
+
+    const BOOL wasHidden = self.mascotBubble.hidden;
+    self.mascotBubble.hidden = NO;
+    if (wasHidden) {
+        self.mascotBubble.alphaValue = 0.0;
+        [NSAnimationContext runAnimationGroup:^(NSAnimationContext* context) {
+            context.duration = 0.18;
+            self.mascotBubble.animator.alphaValue = 1.0;
+        }];
+    }
+
+    [_mascotHideTimer invalidate];
+    __weak MainViewController* weakSelf = self;
+    _mascotHideTimer = [NSTimer scheduledTimerWithTimeInterval:4.0
+                                                       repeats:NO
+                                                         block:^(NSTimer* timer) {
+        MainViewController* s = weakSelf;
+        if (!s || s.mascotBubble.hidden) return;
+        [NSAnimationContext runAnimationGroup:^(NSAnimationContext* context) {
+            context.duration = 0.22;
+            s.mascotBubble.animator.alphaValue = 0.0;
+        } completionHandler:^{
+            s.mascotBubble.hidden = YES;
+            s.mascotBubble.alphaValue = 1.0;
+        }];
+    }];
 }
 
 - (void)showDataError:(NSError*)error {
@@ -409,13 +539,19 @@ struct LessonRef {
                                                         starsText(stars)];
             NSButton* button = [self buttonWithTitle:title frame:frame action:@selector(lessonTapped:)];
             button.tag = flat;
-            button.bezelColor = (stars > 0 ? YWDAccent() : [NSColor colorWithWhite:0.25 alpha:1.0]);
+            button.bezelColor = (stars > 0 ? YWDAccent() : YWDAccentSoft());
             [card addSubview:button];
             ++flat;
         }
     }
+    [scroll.contentView scrollToPoint:NSMakePoint(0, MAX(0, docH - scroll.contentView.bounds.size.height))];
+    [scroll reflectScrolledClipView:scroll.contentView];
+
     [self setPage:page];
     [self.audio playBGM];
+    [self showMascotMessage:(_profile.totalStars() == 0
+        ? @"先选第 1 课，方块基地等你充能！"
+        : @"今天想挑战哪一关？写完记得拍照评分。")];
 }
 
 - (void)lessonTapped:(NSButton*)sender {
@@ -470,7 +606,12 @@ struct LessonRef {
     NSScrollView* codeScroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(24, 170, kWindowW - 48, 420)];
     codeScroll.hasVerticalScroller = YES;
     codeScroll.autohidesScrollers = YES;
-    codeScroll.drawsBackground = NO;
+    codeScroll.drawsBackground = YES;
+    codeScroll.backgroundColor = YWDCodeBG();
+    codeScroll.wantsLayer = YES;
+    codeScroll.layer.cornerRadius = 12;
+    codeScroll.layer.borderWidth = 1;
+    codeScroll.layer.borderColor = YWDBorder().CGColor;
     [page addSubview:codeScroll];
 
     NSTextView* codeView = [[NSTextView alloc] initWithFrame:codeScroll.bounds];
@@ -478,8 +619,8 @@ struct LessonRef {
     codeView.selectable = YES;
     codeView.richText = NO;
     codeView.font = [NSFont monospacedSystemFontOfSize:14 weight:NSFontWeightRegular];
-    codeView.textColor = [NSColor colorWithSRGBRed:0.80 green:0.89 blue:1.0 alpha:1.0];
-    codeView.backgroundColor = [NSColor colorWithSRGBRed:0.04 green:0.07 blue:0.12 alpha:1.0];
+    codeView.textColor = YWDCodeText();
+    codeView.backgroundColor = YWDCodeBG();
     codeView.string = S(code);
     codeView.textContainerInset = NSMakeSize(14, 14);
     codeScroll.documentView = codeView;
@@ -506,6 +647,7 @@ struct LessonRef {
 
     [self setPage:page];
     [self.audio playBGM];
+    [self showMascotMessage:@"准备好了就点“运行（开始听写）”，每个词会读两遍。"];
 }
 
 - (void)printSheet {
@@ -551,19 +693,19 @@ struct LessonRef {
                                        color:YWDText()];
     [page addSubview:title];
 
-    NSTextField* hint = [self labelWithText:@"请准备好纸和笔 · 每个词读两遍 · 写完后可以点“完成听写”拍照"
-                                      frame:NSMakeRect(24, 598, 950, 22)
+    NSTextField* hint = [self labelWithText:@"请准备好纸和笔 · 看屏幕中间的拼音写词语 · 每个词读两遍"
+                                      frame:NSMakeRect(24, 600, 1000, 22)
                                        font:[NSFont systemFontOfSize:14]
                                       color:YWDDim()];
     [page addSubview:hint];
 
     self.dictationProgressLabel = [self labelWithText:@"第 1 个 / 共 ? 个"
-                                                frame:NSMakeRect(24, 530, 500, 30)
-                                                 font:[NSFont monospacedSystemFontOfSize:22 weight:NSFontWeightBold]
+                                                frame:NSMakeRect(24, 548, 500, 30)
+                                                 font:[NSFont monospacedSystemFontOfSize:21 weight:NSFontWeightBold]
                                                 color:YWDYellow()];
     [page addSubview:self.dictationProgressLabel];
 
-    self.dictationProgress = [[NSProgressIndicator alloc] initWithFrame:NSMakeRect(24, 505, 680, 12)];
+    self.dictationProgress = [[NSProgressIndicator alloc] initWithFrame:NSMakeRect(24, 520, 680, 12)];
     self.dictationProgress.style = NSProgressIndicatorStyleBar;
     self.dictationProgress.indeterminate = NO;
     self.dictationProgress.minValue = 0;
@@ -571,38 +713,47 @@ struct LessonRef {
     self.dictationProgress.doubleValue = 0;
     [page addSubview:self.dictationProgress];
 
+    self.dictationPinyinLabel = [self labelWithText:@"拼音准备中…"
+                                              frame:NSMakeRect(24, 400, kWindowW - 48, 100)
+                                               font:[NSFont systemFontOfSize:64 weight:NSFontWeightBold]
+                                              color:YWDAccent()];
+    self.dictationPinyinLabel.alignment = NSTextAlignmentCenter;
+    self.dictationPinyinLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+    [page addSubview:self.dictationPinyinLabel];
+
     self.dictationStatusLabel = [self labelWithText:@"正在准备语音…"
-                                              frame:NSMakeRect(24, 440, 800, 30)
-                                               font:[NSFont systemFontOfSize:18 weight:NSFontWeightMedium]
+                                              frame:NSMakeRect(24, 368, 800, 24)
+                                               font:[NSFont systemFontOfSize:16 weight:NSFontWeightMedium]
                                               color:YWDText()];
     [page addSubview:self.dictationStatusLabel];
 
     NSButton* replay = [self buttonWithTitle:@"重播"
-                                       frame:NSMakeRect(24, 360, 110, 40)
+                                       frame:NSMakeRect(24, 306, 110, 40)
                                       action:@selector(replayWord)];
     [page addSubview:replay];
     self.pauseButton = [self buttonWithTitle:@"暂停"
-                                       frame:NSMakeRect(146, 360, 110, 40)
+                                       frame:NSMakeRect(146, 306, 110, 40)
                                       action:@selector(togglePause)];
     [page addSubview:self.pauseButton];
     NSButton* skip = [self buttonWithTitle:@"跳过"
-                                     frame:NSMakeRect(268, 360, 110, 40)
+                                     frame:NSMakeRect(268, 306, 110, 40)
                                     action:@selector(skipWord)];
     [page addSubview:skip];
     NSButton* finish = [self buttonWithTitle:@"完成听写 → 拍照评分"
-                                       frame:NSMakeRect(400, 360, 240, 40)
+                                       frame:NSMakeRect(400, 306, 240, 40)
                                       action:@selector(finishDictation)];
     finish.bezelColor = YWDAccent();
     [page addSubview:finish];
 
-    NSTextField* note = [self labelWithText:@"听写时不会显示答案；不确定可以按“重播”。"
-                                      frame:NSMakeRect(24, 300, 800, 20)
+    NSTextField* note = [self labelWithText:@"屏幕上只显示拼音，不显示汉字答案；听不清可以按“重播”。"
+                                      frame:NSMakeRect(24, 258, 900, 20)
                                        font:[NSFont systemFontOfSize:12]
                                       color:YWDDim()];
     [page addSubview:note];
 
     [self setPage:page];
     _dictationPage = page;
+    [self showMascotMessage:@"拼音会显示在屏幕中间，听不清就按“重播”。"];
 
     std::vector<std::string> words = _currentWords;
     TtsService* tts = self.tts;
@@ -634,6 +785,7 @@ struct LessonRef {
         return;
     }
     const std::string word = _currentWords[static_cast<std::size_t>(_dictationIndex)];
+    self.dictationPinyinLabel.stringValue = YWDPinyinForWord(S(word));
     self.dictationProgressLabel.stringValue =
         [NSString stringWithFormat:@"第 %ld 个 / 共 %lu 个",
                                    (long)(_dictationIndex + 1),
@@ -704,7 +856,8 @@ struct LessonRef {
         [self cancelDictationTimers];
         [self.tts stop];
         self.pauseButton.title = @"继续";
-        self.dictationStatusLabel.stringValue = @"已暂停";
+        self.dictationStatusLabel.stringValue = @"已暂停 · 拼音保留在屏幕上";
+        [self showMascotMessage:@"休息一下，点“继续”接着听。"];
     }
 }
 
@@ -767,10 +920,11 @@ struct LessonRef {
     self.photoImageView = [[NSImageView alloc] initWithFrame:NSMakeRect(24, 150, 520, 388)];
     self.photoImageView.imageScaling = NSImageScaleProportionallyUpOrDown;
     self.photoImageView.wantsLayer = YES;
-    self.photoImageView.layer.backgroundColor = [NSColor colorWithWhite:0.03 alpha:1].CGColor;
-    self.photoImageView.layer.cornerRadius = 10;
+    self.photoImageView.layer.backgroundColor =
+        [NSColor colorWithSRGBRed:0.937 green:0.965 blue:0.992 alpha:1.0].CGColor;
+    self.photoImageView.layer.cornerRadius = 12;
     self.photoImageView.layer.borderWidth = 1;
-    self.photoImageView.layer.borderColor = [NSColor colorWithWhite:1 alpha:0.12].CGColor;
+    self.photoImageView.layer.borderColor = YWDBorder().CGColor;
     [page addSubview:self.photoImageView];
 
     self.resultScroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(560, 150, 516, 388)];
@@ -803,6 +957,7 @@ struct LessonRef {
 
     [self setPage:page];
     _photoPage = page;
+    [self showMascotMessage:@"把纸放正、光线均匀，拍清楚更容易识别。"];
     [self loadCameraDevices];
 }
 
@@ -1209,6 +1364,9 @@ struct LessonRef {
     [self.audio playSFX:(_lastReward.stars >= 3 ? @"levelup" : @"correct")];
     [self setPage:page];
     [self.audio playBGM];
+    [self showMascotMessage:(_lastReward.stars >= 3
+        ? @"三星通关！方块能量满格，太稳了！"
+        : @"写完就是进步，看看下次怎么更稳。")];
 }
 
 - (void)nextLevel {
@@ -1321,6 +1479,9 @@ struct LessonRef {
 
     [self setPage:page];
     [self.audio playBGM];
+    [self showMascotMessage:(errors.empty()
+        ? @"还没有错词，先去闯一关吧！"
+        : @"这些词再见面就会变简单，先复习一遍吧。")];
 }
 
 - (void)startReview {

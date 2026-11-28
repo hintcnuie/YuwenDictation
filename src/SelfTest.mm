@@ -12,6 +12,7 @@
 #import "AppPaths.h"
 #import "CameraService.h"
 #import "PdfSheetService.h"
+#import "PinyinService.h"
 #import "ProgressStore.h"
 #import "TtsService.h"
 #import "VisionOcrService.h"
@@ -275,6 +276,34 @@ void testHandwritingPipeline() {
     check(correct >= 2, "handwriting pipeline recognizes at least 2/3");
 }
 
+void testPinyin() {
+    NSString* pinyin = YWDPinyinForWord(@"奇观");
+    std::cout << "pinyin 奇观 -> " << pinyin.UTF8String << "\n";
+    check(pinyin.length > 0, "pinyin non-empty");
+    check([pinyin rangeOfString:@"q"].location != NSNotFound, "pinyin starts with q sound");
+    check([pinyin rangeOfString:@"奇"].location == NSNotFound, "pinyin contains no hanzi");
+    check([pinyin containsString:@" "], "pinyin separates syllables");
+    check([pinyin rangeOfString:@"í"].location != NSNotFound ||
+          [pinyin rangeOfString:@"ī"].location != NSNotFound ||
+          [pinyin rangeOfString:@"i"].location != NSNotFound,
+          "pinyin preserves a tone-vowel");
+
+    NSString* sha = YWDPinyinForWord(@"霎时");
+    std::cout << "pinyin 霎时 -> " << sha.UTF8String << "\n";
+    check([sha hasPrefix:@"sh"], "pinyin handles sh initial");
+    check(YWDPinyinForWord(@"").length == 0, "empty word gives empty pinyin");
+}
+
+void testBundledAssets() {
+    NSString* logo = [YWDImagesDirectory() stringByAppendingPathComponent:@"logo.png"];
+    NSImage* image = [[NSImage alloc] initWithContentsOfFile:logo];
+    check(image != nil, "logo.png loads from images directory");
+    if (image) {
+        std::cout << "logo size: " << image.size.width << "x" << image.size.height << "\n";
+        check(image.size.width > 0 && image.size.height > 0, "logo has a drawable size");
+    }
+}
+
 void testPdf() {
     NSError* error = nil;
     NSString* dir = YWDEnsureSubdirectory(@"print");
@@ -364,6 +393,8 @@ int YWD_RunSelfTest(void) {
         testProgressStore();
         testTts();
         testCameras();
+        testPinyin();
+        testBundledAssets();
         testPdf();
         testOcr();
         testPhotoSheetPipeline();

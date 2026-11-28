@@ -35,6 +35,7 @@ set(YWD_SERVICE_SOURCES
     src/services/AudioService.mm
     src/services/VisionOcrService.mm
     src/services/PdfSheetService.mm
+    src/services/PinyinService.mm
 )
 
 set(YWD_FRAMEWORKS
@@ -84,6 +85,7 @@ set(YWD_APP_SOURCES
     src/main.mm
     src/AppDelegate.mm
     src/ui/MainViewController.mm
+    src/ui/MascotButton.mm
     src/SelfTest.mm
     ${YWD_SERVICE_SOURCES}
 )
@@ -124,4 +126,7 @@ add_custom_command(TARGET yuwen_dictation POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
             "${CMAKE_SOURCE_DIR}/assets"
             "$<TARGET_FILE_DIR:yuwen_dictation>/../Resources/assets"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_SOURCE_DIR}/images"
+            "$<TARGET_FILE_DIR:yuwen_dictation>/../Resources/images"
 )
