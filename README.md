@@ -2,9 +2,9 @@
 
 > 一个人教版四年级上册的汉字听写闯关游戏：孩子选关卡 → 看 C++ 任务简报 → 点“运行” → 听儿童化语音写词 → 家长勾选 → 三星/经验/能量币结算 → 错词复习。
 >
-> 当前阶段：**MVP-1 已实现（拍照自动评分版），等待 2026-11-29 09:00 后人工 Review**。
+> 当前阶段：**MVP-1 已实现（拍照自动评分版），并完成浅蓝科技 UI、Logo 吉祥物、听写拼音提示与听写纸信息栏升级；等待人工 Review**。
 >
-> 本轮包含：地图 → C++ 任务简报 → 儿童语音听写 → 打印听写纸 → 拍照/导入 → Apple Vision 本地 OCR → 对齐评分 → 家长确认 → 三星/XP/能量币结算 → 错词复习。
+> 本轮包含：地图 → C++ 任务简报 → 儿童语音听写（屏幕中央显示拼音）→ 打印听写纸（姓名/班级/课时）→ 拍照/导入 → Apple Vision 本地 OCR → 对齐评分 → 家长确认 → 三星/XP/能量币结算 → 错词复习；全流程为浅蓝科技配色，左上角小葵吉祥物会随场景给出提示。
 
 ## 状态
 
@@ -13,9 +13,9 @@
   - 首次打开 `Kanban` 视图后，点一次 `Group by → Status`（GitHub API 不支持写分组），即可看到 Backlog / Ready / In Progress / In Review / Done / Blocked 列。
   - 另有 `Human Review Queue` 视图，已过滤为 `status:"In Review"`，专门放待人工 Review 的任务。
 - Sprint 0：9 个技术验证 Issue（语音、打印、摄像头、ArUco、识别基准、游戏壳、离线）
-- MVP-1：12 个用户故事 + 27 个开发任务（含新增“拍照自动评分” #43 / #44–#48），见 [Issue 映射](docs/github-issue-map.md)
-- 已实现：地图/简报/听写/拍照评分/结算/错词复习/PDF 听写纸；详见 [MVP-1 实现说明](docs/06-MVP1-实现说明.md)
-- 当前分支：`feat/mvp1-photo-scoring`；实现任务已进入 `In Review`，等待人工 Review
+- MVP-1：13 个用户故事 + 32 个开发任务（含“拍照自动评分” #43 / #44–#48，以及视觉/听写体验升级 #50 / #51–#55），见 [Issue 映射](docs/github-issue-map.md)
+- 已实现：地图/简报/听写/拍照评分/结算/错词复习/PDF 听写纸；视觉升级详见 [UI 与听写体验升级](docs/08-UI与听写体验升级.md)
+- 当前分支：`feat/ui-mascot-pinyin`；实现任务已进入 `In Review`，等待人工 Review
 - 已 Done：`T-M1-001 初始化仓库与工程骨架`（#1）
 
 ## 已确认的产品决策
@@ -40,6 +40,7 @@
 - [GitHub 协作与看板规则](docs/05-GitHub协作与看板.md)
 - [MVP-1 实现说明（拍照自动评分版）](docs/06-MVP1-实现说明.md)
 - [EdgeTTS 预生成（可选，离线播放）](docs/07-EdgeTTS预生成.md)
+- [UI 与听写体验升级（浅蓝主题/吉祥物/拼音/听写纸信息栏）](docs/08-UI与听写体验升级.md)
 - [Issue 映射](docs/github-issue-map.md)
 - [测试记录与覆盖率](docs/测试记录与覆盖率.md)
 
@@ -66,7 +67,7 @@ ctest --test-dir build/macos-debug --output-on-failure
 ./build/macos-debug/yuwen_dictation.app/Contents/MacOS/yuwen_dictation --ui-smoke
 ```
 
-当前测试覆盖：数据 220 词、匹配/错字/低置信/跳行、三星/XP/能量币、Leitner、存档 round-trip、TTS 生成、摄像头枚举、PDF 生成、打印体 OCR 3/3、手写体 OCR 2/3、UI 页面构建。
+当前测试覆盖：数据 220 词、匹配/错字/低置信/跳行、三星/XP/能量币、Leitner、存档 round-trip、TTS 生成、摄像头枚举、PDF 生成、打印体 OCR 3/3、手写体 OCR 2/3、拼音转换（含声调/无汉字）、Logo 资源加载、UI 页面构建。
 
 ## 目录
 
@@ -76,6 +77,7 @@ docs/            需求、技术分析、游戏化、MVP 任务、协作规则
 scripts/         开发/运维脚本（含 GitHub bootstrap）
 src/             C++/ObjC++ 源码：core/data/services/ui + 自测
 assets/          原创/CC0 音频、皮肤、字体（CREDITS 记录许可证）
+images/          吉祥物 Logo（logo.png，随 App Bundle 打包）
 tests/           核心单元测试 + 自测入口
 models/          本地模型（不提交；下载脚本管理）
 ```
@@ -93,7 +95,7 @@ models/          本地模型（不提交；下载脚本管理）
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | Sprint 0 | 音色/EdgeTTS、打印、摄像头、ArUco、识别基准、游戏壳、离线核查 | 部分验证完成；Qwen 8B/EdgeTTS 待后续 |
-| MVP-1 | 地图 → C++ 简报 → 听写 → 打印 → 拍照/导入 → Vision OCR → 确认 → 三星/错词复习 | **已实现，In Review** |
+| MVP-1 | 地图 → C++ 简报 → 拼音提示听写 → 打印（含姓名/班级/课时）→ 拍照/导入 → Vision OCR → 确认 → 三星/错词复习；浅蓝 UI + 小葵吉祥物 | **已实现，In Review** |
 | MVP-2 | Qwen3-VL 8B 复核、ArUco 校正、EdgeTTS、更多皮肤/Boss、家长报告 | 规划 |
 | Windows | 平台后端与打包 | 下个 MVP |
 
