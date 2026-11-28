@@ -33,6 +33,10 @@ NSError* ttsError(NSString* message) {
     self = [super init];
     if (self) {
         _directory = directory;
+        _speechRate = 145;
+        _pitchBase = 48;
+        _volume = 1.0;
+        _cacheEnabled = YES;
         [[NSFileManager defaultManager] createDirectoryAtPath:directory
                                   withIntermediateDirectories:YES
                                                    attributes:nil
@@ -47,7 +51,14 @@ NSError* ttsError(NSString* message) {
         return nil;
     }
 
-    NSString* key = fnvKey([NSString stringWithFormat:@"%@|Tingting|145|48", word]);
+    const NSInteger rate = MAX(100, MIN(220, self.speechRate));
+    const NSInteger pitch = MAX(30, MIN(80, self.pitchBase));
+    NSString* voiceKey = self.cacheEnabled ? @"Tingting" : @"TingtingLocal";
+    NSString* key = fnvKey([NSString stringWithFormat:@"%@|%@|%ld|%ld",
+                                                      word,
+                                                      voiceKey,
+                                                      (long)rate,
+                                                      (long)pitch]);
     NSString* wavPath = [self.directory stringByAppendingPathComponent:
                                           [key stringByAppendingString:@".wav"]];
     NSFileManager* fm = [NSFileManager defaultManager];
@@ -57,14 +68,15 @@ NSError* ttsError(NSString* message) {
 
     NSString* aiffPath = [self.directory stringByAppendingPathComponent:
                                            [key stringByAppendingString:@".aiff"]];
-    NSString* spoken = [NSString stringWithFormat:@"[[pbas 48]] %@。", word];
+    NSString* spoken = [NSString stringWithFormat:@"[[pbas %ld]] %@。", (long)pitch, word];
 
-    BOOL ok = [self runSay:spoken output:aiffPath error:error];
+    BOOL ok = [self runSay:spoken rate:rate output:aiffPath error:error];
     if (!ok) {
         // Some systems ignore embedded commands; retry without it.
         ok = [self runSay:[NSString stringWithFormat:@"%@。", word]
-                   output:aiffPath
-                    error:error];
+                      rate:rate
+                    output:aiffPath
+                     error:error];
     }
     if (!ok) return nil;
 
@@ -92,10 +104,18 @@ NSError* ttsError(NSString* message) {
     return wavPath;
 }
 
-- (BOOL)runSay:(NSString*)text output:(NSString*)path error:(NSError**)error {
+- (BOOL)runSay:(NSString*)text
+          rate:(NSInteger)rate
+        output:(NSString*)path
+         error:(NSError**)error {
     NSTask* task = [[NSTask alloc] init];
     task.executableURL = [NSURL fileURLWithPath:@"/usr/bin/say"];
-    task.arguments = @[@"-v", @"Tingting", @"-r", @"145", @"-o", path, text];
+    task.arguments = @[
+        @"-v", @"Tingting",
+        @"-r", [NSString stringWithFormat:@"%ld", (long)rate],
+        @"-o", path,
+        text,
+    ];
     NSPipe* pipe = [NSPipe pipe];
     task.standardError = pipe;
     NSError* launchError = nil;
@@ -129,6 +149,7 @@ NSError* ttsError(NSString* message) {
         return 0.0;
     }
     [player prepareToPlay];
+    player.volume = MAX(0.0, MIN(1.0, self.volume));
     self.player = player;
     if (!self.muted) {
         [player play];

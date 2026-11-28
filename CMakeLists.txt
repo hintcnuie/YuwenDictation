@@ -30,6 +30,7 @@ set(YWD_SERVICE_SOURCES
     src/data/WordBookLoader.mm
     src/services/AppPaths.mm
     src/services/ProgressStore.mm
+    src/services/SettingsStore.mm
     src/services/TtsService.mm
     src/services/CameraService.mm
     src/services/AudioService.mm

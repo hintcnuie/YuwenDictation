@@ -20,6 +20,7 @@
 #import "PdfSheetService.h"
 #import "PinyinService.h"
 #import "ProgressStore.h"
+#import "SettingsStore.h"
 #import "TtsService.h"
 #import "VisionOcrService.h"
 #import "WordBookLoader.h"
@@ -151,6 +152,7 @@ struct LessonRef {
     BOOL _isReview;
     NSInteger _dictationIndex;
     NSTimer* _secondPlayTimer;
+    NSTimer* _thirdPlayTimer;
     NSTimer* _advanceTimer;
     NSView* _dictationPage;
     NSView* _photoPage;
@@ -163,9 +165,11 @@ struct LessonRef {
     NSString* _lastPraise;
     NSString* _lastSuggestion;
     NSTimer* _mascotHideTimer;
+    AppSettings* _settings;
 }
 
 @property (nonatomic, strong) ProgressStore* store;
+@property (nonatomic, strong) SettingsStore* settingsStore;
 @property (nonatomic, strong) TtsService* tts;
 @property (nonatomic, strong) CameraService* cameras;
 @property (nonatomic, strong) VisionOcrService* ocr;
@@ -178,6 +182,29 @@ struct LessonRef {
 @property (nonatomic, strong) MascotButton* mascot;
 @property (nonatomic, strong) NSView* mascotBubble;
 @property (nonatomic, strong) NSTextField* mascotBubbleLabel;
+@property (nonatomic, strong) NSButton* soundCheckbox;
+@property (nonatomic, strong) NSButton* musicCheckbox;
+
+@property (nonatomic, strong) NSSlider* settingsRateSlider;
+@property (nonatomic, strong) NSSlider* settingsPitchSlider;
+@property (nonatomic, strong) NSSlider* settingsWaitSlider;
+@property (nonatomic, strong) NSSlider* settingsVoiceVolumeSlider;
+@property (nonatomic, strong) NSSlider* settingsBgmVolumeSlider;
+@property (nonatomic, strong) NSSlider* settingsSfxVolumeSlider;
+@property (nonatomic, strong) NSTextField* settingsRateValue;
+@property (nonatomic, strong) NSTextField* settingsPitchValue;
+@property (nonatomic, strong) NSTextField* settingsWaitValue;
+@property (nonatomic, strong) NSTextField* settingsVoiceVolumeValue;
+@property (nonatomic, strong) NSTextField* settingsBgmVolumeValue;
+@property (nonatomic, strong) NSTextField* settingsSfxVolumeValue;
+@property (nonatomic, strong) NSSegmentedControl* settingsRepeatsControl;
+@property (nonatomic, strong) NSButton* settingsVoiceCheckbox;
+@property (nonatomic, strong) NSButton* settingsSfxCheckbox;
+@property (nonatomic, strong) NSButton* settingsMusicCheckbox;
+@property (nonatomic, strong) NSButton* settingsFocusCheckbox;
+@property (nonatomic, strong) NSButton* settingsEdgeCacheCheckbox;
+@property (nonatomic, strong) NSTextField* settingsPreviewStatus;
+@property (nonatomic, strong) NSTextField* settingsDataStatus;
 
 @property (nonatomic, strong) NSTextField* dictationProgressLabel;
 @property (nonatomic, strong) NSTextField* dictationPinyinLabel;
@@ -213,6 +240,8 @@ struct LessonRef {
 
     self.store = [[ProgressStore alloc] initWithDirectory:YWDAppSupportDirectory()];
     _profile = [self.store loadProfile];
+    self.settingsStore = [[SettingsStore alloc] initWithDirectory:YWDAppSupportDirectory()];
+    _settings = [self.settingsStore loadSettings];
 
     self.tts = [[TtsService alloc] initWithDirectory:YWDEnsureSubdirectory(@"tts")];
     self.cameras = [[CameraService alloc] init];
@@ -231,6 +260,7 @@ struct LessonRef {
         }
     }
     [self buildShell];
+    [self applySettings];
     [self showMap];
 }
 
@@ -315,16 +345,26 @@ struct LessonRef {
                                        frame:NSMakeRect(798, 16, 80, 32)
                                       action:@selector(showErrorsAction)];
     [header addSubview:errors];
-    NSButton* sound = [NSButton checkboxWithTitle:@"声音"
-                                           target:self
-                                           action:@selector(toggleSound:)];
-    sound.frame = NSMakeRect(886, 22, 75, 22);
-    sound.state = NSControlStateValueOn;
-    [header addSubview:sound];
-    NSButton* music = [NSButton checkboxWithTitle:@"音乐" target:self action:@selector(toggleMusic:)];
-    music.frame = NSMakeRect(969, 22, 70, 22);
-    music.state = NSControlStateValueOff;
-    [header addSubview:music];
+    self.soundCheckbox = [NSButton checkboxWithTitle:@"声音"
+                                              target:self
+                                              action:@selector(toggleSound:)];
+    self.soundCheckbox.frame = NSMakeRect(886, 22, 75, 22);
+    self.soundCheckbox.state =
+        (_settings.voiceEnabled ? NSControlStateValueOn : NSControlStateValueOff);
+    [header addSubview:self.soundCheckbox];
+
+    self.musicCheckbox = [NSButton checkboxWithTitle:@"音乐"
+                                              target:self
+                                              action:@selector(toggleMusic:)];
+    self.musicCheckbox.frame = NSMakeRect(963, 22, 62, 22);
+    self.musicCheckbox.state =
+        (_settings.musicEnabled ? NSControlStateValueOn : NSControlStateValueOff);
+    [header addSubview:self.musicCheckbox];
+
+    NSButton* settings = [self buttonWithTitle:@"设置"
+                                         frame:NSMakeRect(1032, 16, 56, 32)
+                                        action:@selector(showSettingsAction)];
+    [header addSubview:settings];
 
     self.pageContainer = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, kWindowW, kPageH)];
     self.pageContainer.wantsLayer = YES;
@@ -387,7 +427,7 @@ struct LessonRef {
 }
 
 - (void)showMascotMessage:(NSString*)message {
-    if (message.length == 0) return;
+    if (message.length == 0 || _settings.focusMode) return;
     [self.mascot pulse];
     self.mascotBubbleLabel.stringValue = message;
 
@@ -446,19 +486,502 @@ struct LessonRef {
 
 - (void)toggleSound:(NSButton*)sender {
     const BOOL on = (sender.state == NSControlStateValueOn);
-    self.tts.muted = !on;
-    self.audio.sfxEnabled = on;
+    _settings.voiceEnabled = on;
+    _settings.sfxEnabled = on;
+    [self persistAndApplySettings];
 }
 
 - (void)toggleMusic:(NSButton*)sender {
     const BOOL on = (sender.state == NSControlStateValueOn);
-    self.audio.musicEnabled = on;
-    if (on) {
-        if (_dictationPage != self.currentPage && _photoPage != self.currentPage) {
-            [self.audio playBGM];
+    _settings.musicEnabled = on;
+    [self persistAndApplySettings];
+    if (on && !_settings.focusMode &&
+        _dictationPage != self.currentPage &&
+        _photoPage != self.currentPage) {
+        [self.audio playBGM];
+    }
+}
+
+#pragma mark - Settings
+
+- (void)applySettings {
+    [_settings clampToValidRange];
+    self.tts.muted = !_settings.voiceEnabled;
+    self.tts.speechRate = _settings.speechRate;
+    self.tts.pitchBase = _settings.pitchBase;
+    self.tts.volume = _settings.voiceVolume;
+    self.tts.cacheEnabled = _settings.edgeTtsCacheEnabled;
+
+    const BOOL focus = _settings.focusMode;
+    self.audio.musicEnabled = _settings.musicEnabled && !focus;
+    self.audio.sfxEnabled = _settings.sfxEnabled && !focus;
+    self.audio.bgmVolume = _settings.bgmVolume;
+    self.audio.sfxVolume = _settings.sfxVolume;
+
+    self.mascot.hidden = focus;
+    if (focus) {
+        self.mascotBubble.hidden = YES;
+        [_mascotHideTimer invalidate];
+    }
+
+    self.soundCheckbox.state =
+        (_settings.voiceEnabled ? NSControlStateValueOn : NSControlStateValueOff);
+    self.musicCheckbox.state =
+        (_settings.musicEnabled ? NSControlStateValueOn : NSControlStateValueOff);
+    [self syncSettingsControls];
+    [self refreshSettingsLabels];
+}
+
+- (void)persistAndApplySettings {
+    [_settings clampToValidRange];
+    NSError* error = nil;
+    if (![self.settingsStore saveSettings:_settings error:&error]) {
+        NSLog(@"save settings failed: %@", error.localizedDescription);
+        if (self.settingsDataStatus) {
+            self.settingsDataStatus.stringValue =
+                [NSString stringWithFormat:@"保存失败：%@", error.localizedDescription ?: @"未知错误"];
         }
-    } else {
-        [self.audio stopBGM];
+    }
+    [self applySettings];
+}
+
+- (void)syncSettingsControls {
+    if (!self.settingsRateSlider) return;
+    self.settingsRateSlider.doubleValue = _settings.speechRate;
+    self.settingsPitchSlider.doubleValue = _settings.pitchBase;
+    self.settingsWaitSlider.doubleValue = _settings.waitSeconds;
+    self.settingsVoiceVolumeSlider.doubleValue = _settings.voiceVolume;
+    self.settingsBgmVolumeSlider.doubleValue = _settings.bgmVolume;
+    self.settingsSfxVolumeSlider.doubleValue = _settings.sfxVolume;
+    self.settingsRepeatsControl.selectedSegment = _settings.repeats - 1;
+    self.settingsVoiceCheckbox.state =
+        (_settings.voiceEnabled ? NSControlStateValueOn : NSControlStateValueOff);
+    self.settingsSfxCheckbox.state =
+        (_settings.sfxEnabled ? NSControlStateValueOn : NSControlStateValueOff);
+    self.settingsMusicCheckbox.state =
+        (_settings.musicEnabled ? NSControlStateValueOn : NSControlStateValueOff);
+    self.settingsFocusCheckbox.state =
+        (_settings.focusMode ? NSControlStateValueOn : NSControlStateValueOff);
+    self.settingsEdgeCacheCheckbox.state =
+        (_settings.edgeTtsCacheEnabled ? NSControlStateValueOn : NSControlStateValueOff);
+}
+
+- (void)refreshSettingsLabels {
+    if (!self.settingsRateValue) return;
+    self.settingsRateValue.stringValue =
+        [NSString stringWithFormat:@"%ld 字/分", (long)_settings.speechRate];
+    self.settingsPitchValue.stringValue =
+        [NSString stringWithFormat:@"%ld", (long)_settings.pitchBase];
+    self.settingsWaitValue.stringValue =
+        [NSString stringWithFormat:@"%.0f 秒", _settings.waitSeconds];
+    self.settingsVoiceVolumeValue.stringValue =
+        [NSString stringWithFormat:@"%d%%", (int)lround(_settings.voiceVolume * 100.0)];
+    self.settingsBgmVolumeValue.stringValue =
+        [NSString stringWithFormat:@"%d%%", (int)lround(_settings.bgmVolume * 100.0)];
+    self.settingsSfxVolumeValue.stringValue =
+        [NSString stringWithFormat:@"%d%%", (int)lround(_settings.sfxVolume * 100.0)];
+}
+
+- (void)collectSettingsFromControls {
+    if (!self.settingsRateSlider) return;
+    _settings.speechRate = (NSInteger)lround(self.settingsRateSlider.doubleValue);
+    _settings.pitchBase = (NSInteger)lround(self.settingsPitchSlider.doubleValue);
+    _settings.waitSeconds = self.settingsWaitSlider.doubleValue;
+    _settings.voiceVolume = self.settingsVoiceVolumeSlider.doubleValue;
+    _settings.bgmVolume = self.settingsBgmVolumeSlider.doubleValue;
+    _settings.sfxVolume = self.settingsSfxVolumeSlider.doubleValue;
+    _settings.repeats = self.settingsRepeatsControl.selectedSegment + 1;
+    _settings.voiceEnabled = (self.settingsVoiceCheckbox.state == NSControlStateValueOn);
+    _settings.sfxEnabled = (self.settingsSfxCheckbox.state == NSControlStateValueOn);
+    _settings.musicEnabled = (self.settingsMusicCheckbox.state == NSControlStateValueOn);
+    _settings.focusMode = (self.settingsFocusCheckbox.state == NSControlStateValueOn);
+    _settings.edgeTtsCacheEnabled =
+        (self.settingsEdgeCacheCheckbox.state == NSControlStateValueOn);
+    [_settings clampToValidRange];
+}
+
+- (void)settingsControlChanged:(id)sender {
+    [self collectSettingsFromControls];
+    [self persistAndApplySettings];
+}
+
+- (void)showSettingsAction {
+    if (_dictationPage == self.currentPage) {
+        NSAlert* alert = [[NSAlert alloc] init];
+        alert.messageText = @"打开设置会结束当前听写";
+        alert.informativeText = @"已听写的词语不会保留进度，确定要离开吗？";
+        [alert addButtonWithTitle:@"打开设置"];
+        [alert addButtonWithTitle:@"继续听写"];
+        if ([alert runModal] != NSAlertFirstButtonReturn) return;
+    }
+    [self showSettings];
+}
+
+- (NSSlider*)settingsSliderWithFrame:(NSRect)frame
+                                 min:(double)min
+                                 max:(double)max
+                               value:(double)value
+                                 tag:(NSInteger)tag {
+    NSSlider* slider = [[NSSlider alloc] initWithFrame:frame];
+    slider.minValue = min;
+    slider.maxValue = max;
+    slider.doubleValue = value;
+    slider.continuous = NO;
+    slider.tag = tag;
+    slider.target = self;
+    slider.action = @selector(settingsControlChanged:);
+    return slider;
+}
+
+- (void)showSettings {
+    [self stopDictation];
+    [self.audio stopBGM];
+
+    NSView* page = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, kWindowW, kPageH)];
+    NSTextField* title = [self labelWithText:@"设置 · 小葵的基地控制台"
+                                       frame:NSMakeRect(24, 648, 700, 30)
+                                        font:[NSFont systemFontOfSize:24 weight:NSFontWeightBold]
+                                       color:YWDText()];
+    [page addSubview:title];
+    NSTextField* subtitle = [self labelWithText:@"修改后立即生效并自动保存；数值超出范围会自动限制；所有数据只留在本机。"
+                                          frame:NSMakeRect(24, 620, 1000, 22)
+                                           font:[NSFont systemFontOfSize:13]
+                                          color:YWDDim()];
+    [page addSubview:subtitle];
+
+    NSScrollView* scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(24, 80, 1052, 528)];
+    scroll.hasVerticalScroller = YES;
+    scroll.autohidesScrollers = YES;
+    scroll.drawsBackground = NO;
+    [page addSubview:scroll];
+
+    const CGFloat docW = 1016;
+    const CGFloat docH = 760;
+    NSView* doc = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, docW, docH)];
+    scroll.documentView = doc;
+
+    // 语音
+    NSView* voiceCard = [self cardWithFrame:NSMakeRect(0, 470, docW, 270)];
+    [doc addSubview:voiceCard];
+    NSTextField* voiceTitle = [self labelWithText:@"语音"
+                                           frame:NSMakeRect(20, 232, 200, 24)
+                                            font:[NSFont systemFontOfSize:18 weight:NSFontWeightBold]
+                                           color:YWDAccent()];
+    [voiceCard addSubview:voiceTitle];
+
+    NSButton* preview = [self buttonWithTitle:@"试听本地语音"
+                                        frame:NSMakeRect(820, 226, 160, 32)
+                                       action:@selector(previewVoice)];
+    [voiceCard addSubview:preview];
+
+    self.settingsPreviewStatus = [self labelWithText:@"当前：Tingting 离线语音，试听词为“奇观”。"
+                                               frame:NSMakeRect(20, 204, 760, 20)
+                                                font:[NSFont systemFontOfSize:12]
+                                               color:YWDDim()];
+    [voiceCard addSubview:self.settingsPreviewStatus];
+
+    self.settingsRateSlider = [self settingsSliderWithFrame:NSMakeRect(130, 160, 300, 24)
+                                                        min:100 max:220
+                                                      value:_settings.speechRate
+                                                        tag:1];
+    self.settingsPitchSlider = [self settingsSliderWithFrame:NSMakeRect(130, 122, 300, 24)
+                                                         min:30 max:80
+                                                       value:_settings.pitchBase
+                                                         tag:2];
+    self.settingsWaitSlider = [self settingsSliderWithFrame:NSMakeRect(130, 46, 300, 24)
+                                                        min:3 max:15
+                                                      value:_settings.waitSeconds
+                                                        tag:3];
+    self.settingsVoiceVolumeSlider =
+        [self settingsSliderWithFrame:NSMakeRect(130, 8, 300, 24)
+                                  min:0 max:1
+                                value:_settings.voiceVolume
+                                  tag:4];
+    for (NSSlider* slider in @[self.settingsRateSlider, self.settingsPitchSlider,
+                               self.settingsWaitSlider, self.settingsVoiceVolumeSlider]) {
+        [voiceCard addSubview:slider];
+    }
+
+    [voiceCard addSubview:[self labelWithText:@"语速"
+                                       frame:NSMakeRect(20, 160, 100, 22)
+                                        font:[NSFont systemFontOfSize:14]
+                                       color:YWDText()]];
+    [voiceCard addSubview:[self labelWithText:@"音高"
+                                       frame:NSMakeRect(20, 122, 100, 22)
+                                        font:[NSFont systemFontOfSize:14]
+                                       color:YWDText()]];
+    [voiceCard addSubview:[self labelWithText:@"重复次数"
+                                       frame:NSMakeRect(20, 84, 100, 22)
+                                        font:[NSFont systemFontOfSize:14]
+                                       color:YWDText()]];
+    [voiceCard addSubview:[self labelWithText:@"等待时间"
+                                       frame:NSMakeRect(20, 46, 100, 22)
+                                        font:[NSFont systemFontOfSize:14]
+                                       color:YWDText()]];
+    [voiceCard addSubview:[self labelWithText:@"语音音量"
+                                       frame:NSMakeRect(20, 8, 100, 22)
+                                        font:[NSFont systemFontOfSize:14]
+                                       color:YWDText()]];
+
+    self.settingsRepeatsControl =
+        [[NSSegmentedControl alloc] initWithFrame:NSMakeRect(130, 80, 180, 28)];
+    self.settingsRepeatsControl.segmentCount = 3;
+    [self.settingsRepeatsControl setLabel:@"1 遍" forSegment:0];
+    [self.settingsRepeatsControl setLabel:@"2 遍" forSegment:1];
+    [self.settingsRepeatsControl setLabel:@"3 遍" forSegment:2];
+    for (NSInteger i = 0; i < 3; ++i) {
+        [self.settingsRepeatsControl setWidth:58 forSegment:i];
+    }
+    self.settingsRepeatsControl.trackingMode = NSSegmentSwitchTrackingSelectOne;
+    self.settingsRepeatsControl.selectedSegment = _settings.repeats - 1;
+    self.settingsRepeatsControl.target = self;
+    self.settingsRepeatsControl.action = @selector(settingsControlChanged:);
+    [voiceCard addSubview:self.settingsRepeatsControl];
+
+    self.settingsRateValue = [self labelWithText:@"" frame:NSMakeRect(450, 160, 140, 22)
+                                           font:[NSFont monospacedSystemFontOfSize:13 weight:NSFontWeightMedium]
+                                          color:YWDDim()];
+    self.settingsPitchValue = [self labelWithText:@"" frame:NSMakeRect(450, 122, 140, 22)
+                                            font:[NSFont monospacedSystemFontOfSize:13 weight:NSFontWeightMedium]
+                                           color:YWDDim()];
+    self.settingsWaitValue = [self labelWithText:@"" frame:NSMakeRect(450, 46, 140, 22)
+                                           font:[NSFont monospacedSystemFontOfSize:13 weight:NSFontWeightMedium]
+                                          color:YWDDim()];
+    self.settingsVoiceVolumeValue = [self labelWithText:@"" frame:NSMakeRect(450, 8, 140, 22)
+                                                   font:[NSFont monospacedSystemFontOfSize:13 weight:NSFontWeightMedium]
+                                                  color:YWDDim()];
+    for (NSTextField* label in @[self.settingsRateValue, self.settingsPitchValue,
+                                 self.settingsWaitValue, self.settingsVoiceVolumeValue]) {
+        [voiceCard addSubview:label];
+    }
+
+    // 音频
+    NSView* audioCard = [self cardWithFrame:NSMakeRect(0, 308, docW, 150)];
+    [doc addSubview:audioCard];
+    [audioCard addSubview:[self labelWithText:@"音频"
+                                        frame:NSMakeRect(20, 112, 200, 24)
+                                         font:[NSFont systemFontOfSize:18 weight:NSFontWeightBold]
+                                        color:YWDAccent()]];
+
+    self.settingsBgmVolumeSlider =
+        [self settingsSliderWithFrame:NSMakeRect(130, 72, 300, 24)
+                                  min:0 max:1
+                                value:_settings.bgmVolume
+                                  tag:5];
+    self.settingsSfxVolumeSlider =
+        [self settingsSliderWithFrame:NSMakeRect(130, 34, 300, 24)
+                                  min:0 max:1
+                                value:_settings.sfxVolume
+                                  tag:6];
+    [audioCard addSubview:self.settingsBgmVolumeSlider];
+    [audioCard addSubview:self.settingsSfxVolumeSlider];
+    [audioCard addSubview:[self labelWithText:@"背景音乐"
+                                        frame:NSMakeRect(20, 72, 100, 22)
+                                         font:[NSFont systemFontOfSize:14]
+                                        color:YWDText()]];
+    [audioCard addSubview:[self labelWithText:@"音效"
+                                        frame:NSMakeRect(20, 34, 100, 22)
+                                         font:[NSFont systemFontOfSize:14]
+                                        color:YWDText()]];
+    self.settingsBgmVolumeValue = [self labelWithText:@"" frame:NSMakeRect(450, 72, 100, 22)
+                                                  font:[NSFont monospacedSystemFontOfSize:13 weight:NSFontWeightMedium]
+                                                 color:YWDDim()];
+    self.settingsSfxVolumeValue = [self labelWithText:@"" frame:NSMakeRect(450, 34, 100, 22)
+                                                  font:[NSFont monospacedSystemFontOfSize:13 weight:NSFontWeightMedium]
+                                                 color:YWDDim()];
+    [audioCard addSubview:self.settingsBgmVolumeValue];
+    [audioCard addSubview:self.settingsSfxVolumeValue];
+
+    self.settingsVoiceCheckbox = [NSButton checkboxWithTitle:@"语音"
+                                                       target:self
+                                                       action:@selector(settingsControlChanged:)];
+    self.settingsVoiceCheckbox.frame = NSMakeRect(560, 70, 70, 22);
+    self.settingsSfxCheckbox = [NSButton checkboxWithTitle:@"音效"
+                                                     target:self
+                                                     action:@selector(settingsControlChanged:)];
+    self.settingsSfxCheckbox.frame = NSMakeRect(640, 70, 70, 22);
+    self.settingsMusicCheckbox = [NSButton checkboxWithTitle:@"音乐"
+                                                       target:self
+                                                       action:@selector(settingsControlChanged:)];
+    self.settingsMusicCheckbox.frame = NSMakeRect(720, 70, 70, 22);
+    [audioCard addSubview:self.settingsVoiceCheckbox];
+    [audioCard addSubview:self.settingsSfxCheckbox];
+    [audioCard addSubview:self.settingsMusicCheckbox];
+
+    // 体验
+    NSView* experienceCard = [self cardWithFrame:NSMakeRect(0, 186, docW, 110)];
+    [doc addSubview:experienceCard];
+    [experienceCard addSubview:[self labelWithText:@"体验"
+                                              frame:NSMakeRect(20, 72, 200, 24)
+                                               font:[NSFont systemFontOfSize:18 weight:NSFontWeightBold]
+                                              color:YWDAccent()]];
+    self.settingsFocusCheckbox = [NSButton checkboxWithTitle:@"专注模式（隐藏吉祥物，暂停音乐/音效，保留语音）"
+                                                       target:self
+                                                       action:@selector(settingsControlChanged:)];
+    self.settingsFocusCheckbox.frame = NSMakeRect(20, 38, 600, 22);
+    [experienceCard addSubview:self.settingsFocusCheckbox];
+    [experienceCard addSubview:[self labelWithText:@"主题：浅蓝科技（当前版本）；更多皮肤与专注配色在后续版本开放。"
+                                             frame:NSMakeRect(20, 10, 760, 20)
+                                              font:[NSFont systemFontOfSize:12]
+                                             color:YWDDim()]];
+
+    // 数据
+    NSView* dataCard = [self cardWithFrame:NSMakeRect(0, 14, docW, 160)];
+    [doc addSubview:dataCard];
+    [dataCard addSubview:[self labelWithText:@"数据"
+                                        frame:NSMakeRect(20, 126, 200, 24)
+                                         font:[NSFont systemFontOfSize:18 weight:NSFontWeightBold]
+                                        color:YWDAccent()]];
+
+    NSTextField* dataPath = [self labelWithText:YWDAppSupportDirectory()
+                                         frame:NSMakeRect(20, 94, 960, 20)
+                                          font:[NSFont monospacedSystemFontOfSize:12 weight:NSFontWeightRegular]
+                                         color:YWDDim()];
+    dataPath.selectable = YES;
+    dataPath.lineBreakMode = NSLineBreakByTruncatingMiddle;
+    [dataCard addSubview:dataPath];
+
+    NSButton* open = [self buttonWithTitle:@"打开数据目录"
+                                     frame:NSMakeRect(20, 52, 130, 32)
+                                    action:@selector(openDataFolder)];
+    [dataCard addSubview:open];
+    NSButton* cleanPhotos = [self buttonWithTitle:@"清理照片"
+                                            frame:NSMakeRect(158, 52, 100, 32)
+                                           action:@selector(cleanPhotos)];
+    [dataCard addSubview:cleanPhotos];
+    NSButton* cleanTts = [self buttonWithTitle:@"清理语音缓存"
+                                         frame:NSMakeRect(266, 52, 130, 32)
+                                        action:@selector(cleanTtsCache)];
+    [dataCard addSubview:cleanTts];
+    NSButton* reset = [self buttonWithTitle:@"恢复默认设置"
+                                      frame:NSMakeRect(404, 52, 130, 32)
+                                     action:@selector(resetSettings)];
+    [dataCard addSubview:reset];
+
+    self.settingsDataStatus = [self labelWithText:@""
+                                             frame:NSMakeRect(550, 58, 440, 20)
+                                              font:[NSFont systemFontOfSize:12]
+                                             color:YWDDim()];
+    [dataCard addSubview:self.settingsDataStatus];
+
+    self.settingsEdgeCacheCheckbox =
+        [NSButton checkboxWithTitle:@"使用预生成语音缓存（EdgeTTS / 本地 WAV）"
+                             target:self
+                             action:@selector(settingsControlChanged:)];
+    self.settingsEdgeCacheCheckbox.frame = NSMakeRect(20, 18, 500, 22);
+    [dataCard addSubview:self.settingsEdgeCacheCheckbox];
+
+    [scroll.contentView scrollToPoint:NSMakePoint(0, MAX(0, docH - scroll.contentView.bounds.size.height))];
+    [scroll reflectScrolledClipView:scroll.contentView];
+
+    NSButton* back = [self buttonWithTitle:@"返回地图"
+                                     frame:NSMakeRect(24, 24, 120, 40)
+                                    action:@selector(showMapAction)];
+    [page addSubview:back];
+    [page addSubview:[self labelWithText:@"设置只保存在本机；清理操作不可撤销。"
+                                   frame:NSMakeRect(160, 34, 600, 20)
+                                    font:[NSFont systemFontOfSize:12]
+                                   color:YWDDim()]];
+
+    [self setPage:page];
+    [self syncSettingsControls];
+    [self refreshSettingsLabels];
+}
+
+- (void)previewVoice {
+    if (!_settings.voiceEnabled) {
+        if (self.settingsPreviewStatus) {
+            self.settingsPreviewStatus.stringValue = @"语音已关闭：请先在“音频”中勾选“语音”。";
+        }
+        return;
+    }
+    if (self.settingsPreviewStatus) {
+        self.settingsPreviewStatus.stringValue = @"正在生成试听…";
+    }
+    NSError* error = nil;
+    NSString* path = [self.tts prepareWord:@"奇观" error:&error];
+    if (path.length == 0) {
+        if (self.settingsPreviewStatus) {
+            self.settingsPreviewStatus.stringValue =
+                [NSString stringWithFormat:@"试听失败：%@", error.localizedDescription ?: @"语音不可用"];
+        }
+        return;
+    }
+    [self.tts playFile:path error:nil];
+    if (self.settingsPreviewStatus) {
+        self.settingsPreviewStatus.stringValue =
+            [NSString stringWithFormat:@"正在试听“奇观” · 语速 %ld · 音高 %ld",
+                                       (long)_settings.speechRate,
+                                       (long)_settings.pitchBase];
+    }
+}
+
+- (BOOL)confirmDestructiveAction:(NSString*)title message:(NSString*)message {
+    NSAlert* alert = [[NSAlert alloc] init];
+    alert.messageText = title;
+    alert.informativeText = message;
+    [alert addButtonWithTitle:@"确定"];
+    [alert addButtonWithTitle:@"取消"];
+    return [alert runModal] == NSAlertFirstButtonReturn;
+}
+
+- (void)openDataFolder {
+    [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:YWDAppSupportDirectory()]];
+    if (self.settingsDataStatus) {
+        self.settingsDataStatus.stringValue = @"已在 Finder 打开数据目录";
+    }
+}
+
+- (void)cleanPhotos {
+    if (![self confirmDestructiveAction:@"清理照片"
+                                message:@"将删除本机保存的全部听写照片，无法恢复。设置、成绩与语音缓存不受影响。"]) {
+        return;
+    }
+    NSString* dir = YWDEnsureSubdirectory(@"photos");
+    NSFileManager* fm = [NSFileManager defaultManager];
+    NSArray<NSString*>* files = [fm contentsOfDirectoryAtPath:dir error:nil];
+    NSInteger removed = 0;
+    for (NSString* name in files) {
+        if ([fm removeItemAtPath:[dir stringByAppendingPathComponent:name] error:nil]) {
+            ++removed;
+        }
+    }
+    if (self.settingsDataStatus) {
+        self.settingsDataStatus.stringValue =
+            [NSString stringWithFormat:@"已清理 %ld 张照片", (long)removed];
+    }
+}
+
+- (void)cleanTtsCache {
+    if (![self confirmDestructiveAction:@"清理语音缓存"
+                                message:@"将删除已生成的 WAV 语音，下次听写会重新生成。若使用 EdgeTTS 预生成缓存，清理后需重新预生成才能离线使用。"]) {
+        return;
+    }
+    NSString* dir = YWDEnsureSubdirectory(@"tts");
+    NSFileManager* fm = [NSFileManager defaultManager];
+    NSArray<NSString*>* files = [fm contentsOfDirectoryAtPath:dir error:nil];
+    NSInteger removed = 0;
+    for (NSString* name in files) {
+        if ([fm removeItemAtPath:[dir stringByAppendingPathComponent:name] error:nil]) {
+            ++removed;
+        }
+    }
+    [self.tts stop];
+    if (self.settingsDataStatus) {
+        self.settingsDataStatus.stringValue =
+            [NSString stringWithFormat:@"已清理 %ld 个语音文件", (long)removed];
+    }
+}
+
+- (void)resetSettings {
+    if (![self confirmDestructiveAction:@"恢复默认设置"
+                                message:@"将恢复语速、音量、声音开关与专注模式默认值；不会删除成绩、错词或照片。"]) {
+        return;
+    }
+    _settings = [[AppSettings alloc] init];
+    [self persistAndApplySettings];
+    if (self.settingsDataStatus) {
+        self.settingsDataStatus.stringValue = @"已恢复默认设置";
     }
 }
 
@@ -473,6 +996,10 @@ struct LessonRef {
     if (_secondPlayTimer) {
         [_secondPlayTimer invalidate];
         _secondPlayTimer = nil;
+    }
+    if (_thirdPlayTimer) {
+        [_thirdPlayTimer invalidate];
+        _thirdPlayTimer = nil;
     }
     if (_advanceTimer) {
         [_advanceTimer invalidate];
@@ -581,9 +1108,10 @@ struct LessonRef {
                                        color:YWDText()];
     [page addSubview:title];
 
-    NSTextField* sub = [self labelWithText:[NSString stringWithFormat:@"%@ · %lu 个词语 · 每个词读两遍",
+    NSTextField* sub = [self labelWithText:[NSString stringWithFormat:@"%@ · %lu 个词语 · 每个词读 %ld 遍",
                                                                      S(_currentUnitName),
-                                                                     (unsigned long)_currentWords.size()]
+                                                                     (unsigned long)_currentWords.size(),
+                                                                     (long)_settings.repeats]
                                      frame:NSMakeRect(24, 610, 900, 22)
                                       font:[NSFont systemFontOfSize:14]
                                      color:YWDDim()];
@@ -647,7 +1175,8 @@ struct LessonRef {
 
     [self setPage:page];
     [self.audio playBGM];
-    [self showMascotMessage:@"准备好了就点“运行（开始听写）”，每个词会读两遍。"];
+    [self showMascotMessage:[NSString stringWithFormat:
+        @"准备好了就点“运行（开始听写）”，每个词会读 %ld 遍。", (long)_settings.repeats]];
 }
 
 - (void)printSheet {
@@ -693,7 +1222,8 @@ struct LessonRef {
                                        color:YWDText()];
     [page addSubview:title];
 
-    NSTextField* hint = [self labelWithText:@"请准备好纸和笔 · 看屏幕中间的拼音写词语 · 每个词读两遍"
+    NSTextField* hint = [self labelWithText:[NSString stringWithFormat:
+        @"请准备好纸和笔 · 看屏幕中间的拼音写词语 · 每个词读 %ld 遍", (long)_settings.repeats]
                                       frame:NSMakeRect(24, 600, 1000, 22)
                                        font:[NSFont systemFontOfSize:14]
                                       color:YWDDim()];
@@ -797,9 +1327,11 @@ struct LessonRef {
     NSError* error = nil;
     NSString* path = [self.tts prepareWord:S(word) error:&error];
     if (path.length == 0) {
-        self.dictationStatusLabel.stringValue = @"语音不可用，8 秒后自动下一个";
+        const NSInteger waitSeconds = MAX(3, MIN(15, (NSInteger)lround(_settings.waitSeconds)));
+        self.dictationStatusLabel.stringValue =
+            [NSString stringWithFormat:@"语音不可用，%ld 秒后自动下一个", (long)waitSeconds];
         __weak MainViewController* weakSelf = self;
-        _advanceTimer = [NSTimer scheduledTimerWithTimeInterval:8.0
+        _advanceTimer = [NSTimer scheduledTimerWithTimeInterval:(NSTimeInterval)waitSeconds
                                                         repeats:NO
                                                           block:^(NSTimer* timer) {
             MainViewController* s = weakSelf;
@@ -810,16 +1342,34 @@ struct LessonRef {
 
     NSTimeInterval duration = [self.tts playFile:path error:&error];
     if (duration < 0.05) duration = 0.8;
+    const NSInteger repeats = MAX(1, MIN(3, _settings.repeats));
+    const NSTimeInterval waitSeconds = MAX(3.0, MIN(15.0, _settings.waitSeconds));
+    const NSTimeInterval gap = 1.5;
     __weak MainViewController* weakSelf = self;
-    _secondPlayTimer = [NSTimer scheduledTimerWithTimeInterval:duration + 1.5
-                                                       repeats:NO
-                                                         block:^(NSTimer* timer) {
-        MainViewController* s = weakSelf;
-        if (s && !s.paused) {
-            [s.tts playFile:path error:nil];
-        }
-    }];
-    _advanceTimer = [NSTimer scheduledTimerWithTimeInterval:duration + 1.5 + duration + 7.0
+
+    if (repeats >= 2) {
+        _secondPlayTimer = [NSTimer scheduledTimerWithTimeInterval:duration + gap
+                                                           repeats:NO
+                                                             block:^(NSTimer* timer) {
+            MainViewController* s = weakSelf;
+            if (s && !s.paused) {
+                [s.tts playFile:path error:nil];
+            }
+        }];
+    }
+    if (repeats >= 3) {
+        _thirdPlayTimer = [NSTimer scheduledTimerWithTimeInterval:2.0 * (duration + gap)
+                                                          repeats:NO
+                                                            block:^(NSTimer* timer) {
+            MainViewController* s = weakSelf;
+            if (s && !s.paused) {
+                [s.tts playFile:path error:nil];
+            }
+        }];
+    }
+
+    const NSTimeInterval advanceDelay = repeats * duration + (repeats - 1) * gap + waitSeconds;
+    _advanceTimer = [NSTimer scheduledTimerWithTimeInterval:advanceDelay
                                                     repeats:NO
                                                       block:^(NSTimer* timer) {
         MainViewController* s = weakSelf;
@@ -1528,8 +2078,9 @@ struct LessonRef {
     [self showPhoto];
     [self manualRows];
     [self showErrors];
+    [self showSettings];
     [self showMap];
-    NSLog(@"UI smoke pages: map/briefing/photo/manual/errors/map built");
+    NSLog(@"UI smoke pages: map/briefing/photo/manual/errors/settings/map built");
 }
 
 - (void)alert:(NSString*)title message:(NSString*)message {

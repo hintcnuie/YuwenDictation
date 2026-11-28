@@ -14,6 +14,7 @@
 #import "PdfSheetService.h"
 #import "PinyinService.h"
 #import "ProgressStore.h"
+#import "SettingsStore.h"
 #import "TtsService.h"
 #import "VisionOcrService.h"
 
@@ -276,6 +277,44 @@ void testHandwritingPipeline() {
     check(correct >= 2, "handwriting pipeline recognizes at least 2/3");
 }
 
+void testSettings() {
+    NSString* dir = YWDEnsureSubdirectory(@"selftest-settings");
+    NSString* path = [dir stringByAppendingPathComponent:@"settings.json"];
+    [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
+
+    SettingsStore* store = [[SettingsStore alloc] initWithDirectory:dir];
+    AppSettings* defaults = [store loadSettings];
+    check(defaults.speechRate == 145, "settings default speech rate");
+    check(defaults.pitchBase == 48, "settings default pitch");
+    check(defaults.repeats == 2, "settings default repeats");
+    check(defaults.voiceEnabled && defaults.sfxEnabled && !defaults.musicEnabled,
+          "settings default sound switches");
+    check(defaults.edgeTtsCacheEnabled, "settings default edge cache on");
+    check([defaults.theme isEqualToString:@"light-blue"], "settings default theme");
+
+    defaults.speechRate = 999;
+    defaults.pitchBase = 5;
+    defaults.repeats = 9;
+    defaults.waitSeconds = 99;
+    defaults.voiceVolume = -1.0;
+    defaults.sfxVolume = 2.0;
+    defaults.focusMode = YES;
+    NSError* error = nil;
+    check([store saveSettings:defaults error:&error], "settings save succeeds");
+    AppSettings* loaded = [store loadSettings];
+    check(loaded.speechRate == 220, "settings clamps speech rate");
+    check(loaded.pitchBase == 30, "settings clamps pitch");
+    check(loaded.repeats == 3, "settings clamps repeats");
+    check(loaded.waitSeconds == 15.0, "settings clamps wait");
+    check(loaded.voiceVolume == 0.0, "settings clamps voice volume");
+    check(loaded.sfxVolume == 1.0, "settings clamps sfx volume");
+    check(loaded.focusMode, "settings persists focus mode");
+
+    [@"{not json" writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    AppSettings* fallback = [store loadSettings];
+    check(fallback.speechRate == 145, "corrupt settings fall back to defaults");
+}
+
 void testPinyin() {
     NSString* pinyin = YWDPinyinForWord(@"奇观");
     std::cout << "pinyin 奇观 -> " << pinyin.UTF8String << "\n";
@@ -393,6 +432,7 @@ int YWD_RunSelfTest(void) {
         testProgressStore();
         testTts();
         testCameras();
+        testSettings();
         testPinyin();
         testBundledAssets();
         testPdf();
