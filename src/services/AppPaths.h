@@ -4,4 +4,5 @@
 
 NSString* YWDAppSupportDirectory(void);
 NSString* YWDDataDirectory(void);
+NSString* YWDAssetsDirectory(void);
 NSString* YWDEnsureSubdirectory(NSString* name);

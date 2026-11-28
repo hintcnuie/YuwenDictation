@@ -32,6 +32,7 @@ set(YWD_SERVICE_SOURCES
     src/services/ProgressStore.mm
     src/services/TtsService.mm
     src/services/CameraService.mm
+    src/services/AudioService.mm
     src/services/VisionOcrService.mm
     src/services/PdfSheetService.mm
 )
@@ -120,4 +121,7 @@ add_custom_command(TARGET yuwen_dictation POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
             "${CMAKE_SOURCE_DIR}/data"
             "$<TARGET_FILE_DIR:yuwen_dictation>/../Resources/data"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_SOURCE_DIR}/assets"
+            "$<TARGET_FILE_DIR:yuwen_dictation>/../Resources/assets"
 )

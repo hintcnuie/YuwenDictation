@@ -75,7 +75,7 @@ NSError* cameraError(NSString* message) {
         d.index = idx.integerValue;
         d.name = [name stringByTrimmingCharactersInSet:
                            [NSCharacterSet whitespaceCharacterSet]];
-        if (d.name.length > 0) {
+        if (d.name.length > 0 && ![d.name containsString:@"Capture screen"]) {
             [devices addObject:d];
         }
     }

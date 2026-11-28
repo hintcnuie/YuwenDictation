@@ -32,6 +32,14 @@ NSString* YWDDataDirectory(void) {
     return [NSString stringWithUTF8String:YWD_SOURCE_DIR "/data"];
 }
 
+NSString* YWDAssetsDirectory(void) {
+    NSString* bundled = [[NSBundle mainBundle] pathForResource:@"assets" ofType:nil];
+    if (bundled.length > 0) {
+        return bundled;
+    }
+    return [NSString stringWithUTF8String:YWD_SOURCE_DIR "/assets"];
+}
+
 NSString* YWDEnsureSubdirectory(NSString* name) {
     NSString* path = [YWDAppSupportDirectory() stringByAppendingPathComponent:name];
     [[NSFileManager defaultManager] createDirectoryAtPath:path

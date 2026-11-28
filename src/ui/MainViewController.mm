@@ -13,6 +13,7 @@
 #include "Models.h"
 #include "ScoreRules.h"
 #import "AppPaths.h"
+#import "AudioService.h"
 #import "CameraService.h"
 #import "PdfSheetService.h"
 #import "ProgressStore.h"
@@ -122,6 +123,7 @@ struct LessonRef {
 @property (nonatomic, strong) CameraService* cameras;
 @property (nonatomic, strong) VisionOcrService* ocr;
 @property (nonatomic, strong) PdfSheetService* pdf;
+@property (nonatomic, strong) AudioService* audio;
 
 @property (nonatomic, strong) NSView* pageContainer;
 @property (nonatomic, strong) NSView* currentPage;
@@ -166,6 +168,7 @@ struct LessonRef {
     self.cameras = [[CameraService alloc] init];
     self.ocr = [[VisionOcrService alloc] init];
     self.pdf = [[PdfSheetService alloc] init];
+    self.audio = [[AudioService alloc] initWithDirectory:YWDAssetsDirectory()];
 
     NSError* error = nil;
     if (![WordBookLoader loadBook:_book dataDir:YWDDataDirectory() error:&error]) {
@@ -234,26 +237,30 @@ struct LessonRef {
     [header addSubview:title];
 
     self.statsLabel = [self labelWithText:@""
-                                   frame:NSMakeRect(420, 22, 330, 22)
+                                   frame:NSMakeRect(420, 22, 290, 22)
                                     font:[NSFont monospacedSystemFontOfSize:14 weight:NSFontWeightMedium]
                                    color:YWDYellow()];
     self.statsLabel.alignment = NSTextAlignmentRight;
     [header addSubview:self.statsLabel];
 
     NSButton* map = [self buttonWithTitle:@"地图"
-                                    frame:NSMakeRect(770, 16, 80, 32)
+                                    frame:NSMakeRect(720, 16, 70, 32)
                                    action:@selector(showMapAction)];
     [header addSubview:map];
     NSButton* errors = [self buttonWithTitle:@"错词本"
-                                       frame:NSMakeRect(858, 16, 90, 32)
+                                       frame:NSMakeRect(798, 16, 80, 32)
                                       action:@selector(showErrorsAction)];
     [header addSubview:errors];
     NSButton* sound = [NSButton checkboxWithTitle:@"声音"
                                            target:self
                                            action:@selector(toggleSound:)];
-    sound.frame = NSMakeRect(960, 22, 90, 22);
+    sound.frame = NSMakeRect(886, 22, 75, 22);
     sound.state = NSControlStateValueOn;
     [header addSubview:sound];
+    NSButton* music = [NSButton checkboxWithTitle:@"音乐" target:self action:@selector(toggleMusic:)];
+    music.frame = NSMakeRect(969, 22, 70, 22);
+    music.state = NSControlStateValueOff;
+    [header addSubview:music];
 
     self.pageContainer = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, kWindowW, kPageH)];
     self.pageContainer.wantsLayer = YES;
@@ -308,7 +315,21 @@ struct LessonRef {
 }
 
 - (void)toggleSound:(NSButton*)sender {
-    self.tts.muted = (sender.state == NSControlStateValueOff);
+    const BOOL on = (sender.state == NSControlStateValueOn);
+    self.tts.muted = !on;
+    self.audio.sfxEnabled = on;
+}
+
+- (void)toggleMusic:(NSButton*)sender {
+    const BOOL on = (sender.state == NSControlStateValueOn);
+    self.audio.musicEnabled = on;
+    if (on) {
+        if (_dictationPage != self.currentPage && _photoPage != self.currentPage) {
+            [self.audio playBGM];
+        }
+    } else {
+        [self.audio stopBGM];
+    }
 }
 
 - (void)stopDictation {
@@ -394,6 +415,7 @@ struct LessonRef {
         }
     }
     [self setPage:page];
+    [self.audio playBGM];
 }
 
 - (void)lessonTapped:(NSButton*)sender {
@@ -483,6 +505,7 @@ struct LessonRef {
     [page addSubview:note];
 
     [self setPage:page];
+    [self.audio playBGM];
 }
 
 - (void)printSheet {
@@ -513,6 +536,7 @@ struct LessonRef {
 
 - (void)showDictation {
     [self stopDictation];
+    [self.audio stopBGM];
     if (_currentWords.empty()) {
         [self showMap];
         return;
@@ -693,6 +717,7 @@ struct LessonRef {
 
 - (void)showPhoto {
     [self stopDictation];
+    [self.audio stopBGM];
     _currentImagePath = nil;
     [_photoRows removeAllObjects];
 
@@ -728,6 +753,10 @@ struct LessonRef {
                                         action:@selector(analyzePhoto)];
     self.analyzeButton.enabled = NO;
     [page addSubview:self.analyzeButton];
+    NSButton* deletePhoto = [self buttonWithTitle:@"删除照片"
+                                            frame:NSMakeRect(650, 582, 100, 34)
+                                           action:@selector(deletePhoto)];
+    [page addSubview:deletePhoto];
 
     self.photoStatusLabel = [self labelWithText:@"尚未选择图片"
                                           frame:NSMakeRect(24, 552, 1000, 22)
@@ -958,6 +987,21 @@ struct LessonRef {
     }
 }
 
+- (void)deletePhoto {
+    if (_currentImagePath.length == 0) {
+        self.photoStatusLabel.stringValue = @"当前没有可删除的照片";
+        return;
+    }
+    [[NSFileManager defaultManager] removeItemAtPath:_currentImagePath error:nil];
+    _currentImagePath = nil;
+    self.photoImageView.image = nil;
+    [_photoRows removeAllObjects];
+    [self.resultDoc.subviews makeObjectsPerformSelector:@selector(removeFromSuperview)];
+    self.analyzeButton.enabled = NO;
+    self.confirmButton.enabled = NO;
+    self.photoStatusLabel.stringValue = @"照片已删除；其他历史照片请到 Finder 手动清理";
+}
+
 - (void)manualRows {
     std::vector<WordMatch> matches;
     matches.reserve(_currentWords.size());
@@ -1162,12 +1206,9 @@ struct LessonRef {
                                       color:YWDDim()];
     [page addSubview:note];
 
-    if (!self.tts.muted) {
-        NSSound* sound = [NSSound soundNamed:(_lastReward.stars >= 3 ? @"Glass" : @"Pop")];
-        [sound play];
-    }
-
+    [self.audio playSFX:(_lastReward.stars >= 3 ? @"levelup" : @"correct")];
     [self setPage:page];
+    [self.audio playBGM];
 }
 
 - (void)nextLevel {
@@ -1279,6 +1320,7 @@ struct LessonRef {
     [page addSubview:back];
 
     [self setPage:page];
+    [self.audio playBGM];
 }
 
 - (void)startReview {
