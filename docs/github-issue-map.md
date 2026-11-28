@@ -16,6 +16,7 @@
 | US-M1-09 | [#10](https://github.com/hintcnuie/YuwenDictation/issues/10) | US-M1-09 错词本与复听写 |
 | US-M1-10 | [#11](https://github.com/hintcnuie/YuwenDictation/issues/11) | US-M1-10 方块探险者主题与基础音频 |
 | US-M1-11 | [#12](https://github.com/hintcnuie/YuwenDictation/issues/12) | US-M1-11 CLion 构建、测试与文档 |
+| US-M1-12 | [#43](https://github.com/hintcnuie/YuwenDictation/issues/43) | US-M1-12 拍照自动评分 |
 | S0-01 | [#13](https://github.com/hintcnuie/YuwenDictation/issues/13) | S0-01 本机语音 + EdgeTTS 评估 |
 | S0-02 | [#14](https://github.com/hintcnuie/YuwenDictation/issues/14) | S0-02 网络打印测试（HP M132snw） |
 | S0-03 | [#15](https://github.com/hintcnuie/YuwenDictation/issues/15) | S0-03 摄像头枚举/拍照/导入 |
@@ -47,3 +48,8 @@
 | T-M1-020 | [#40](https://github.com/hintcnuie/YuwenDictation/issues/40) | T-M1-020 测试与测试记录 |
 | T-M1-021 | [#41](https://github.com/hintcnuie/YuwenDictation/issues/41) | T-M1-021 CLion / CMake Presets / README |
 | T-M1-022 | [#42](https://github.com/hintcnuie/YuwenDictation/issues/42) | T-M1-022 离线核查 |
+| T-M1-023 | [#44](https://github.com/hintcnuie/YuwenDictation/issues/44) | T-M1-023 打印听写纸 PDF |
+| T-M1-024 | [#45](https://github.com/hintcnuie/YuwenDictation/issues/45) | T-M1-024 摄像头选择/拍照/导入 |
+| T-M1-025 | [#46](https://github.com/hintcnuie/YuwenDictation/issues/46) | T-M1-025 Vision OCR 手写识别 |
+| T-M1-026 | [#47](https://github.com/hintcnuie/YuwenDictation/issues/47) | T-M1-026 识别对齐与自动评分 |
+| T-M1-027 | [#48](https://github.com/hintcnuie/YuwenDictation/issues/48) | T-M1-027 拍照确认/修正 UI |

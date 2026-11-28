@@ -1,0 +1,378 @@
+#import <AppKit/AppKit.h>
+
+#include <cmath>
+#include <iostream>
+#include <string>
+#include <vector>
+
+#include "Leitner.h"
+#include "MatchEngine.h"
+#include "ScoreRules.h"
+#include "WordBookLoader.h"
+#import "AppPaths.h"
+#import "CameraService.h"
+#import "PdfSheetService.h"
+#import "ProgressStore.h"
+#import "TtsService.h"
+#import "VisionOcrService.h"
+
+namespace {
+
+int failures = 0;
+
+void check(bool cond, const std::string& name) {
+    if (cond) {
+        std::cout << "ok: " << name << "\n";
+    } else {
+        ++failures;
+        std::cerr << "FAIL: " << name << "\n";
+    }
+}
+
+OcrLine line(const std::string& text, float confidence = 0.9f) {
+    OcrLine l;
+    l.text = text;
+    l.confidence = confidence;
+    return l;
+}
+
+void testData() {
+    WordBook book;
+    NSError* error = nil;
+    NSString* dataDir = YWDDataDirectory();
+    BOOL ok = [WordBookLoader loadBook:book dataDir:dataDir error:&error];
+    check(ok, "data loads");
+    if (!ok) {
+        std::cerr << "data error: " << (error.localizedDescription.UTF8String ?: "") << "\n";
+        return;
+    }
+    check(book.units.size() == 5, "data has 5 units");
+    std::size_t sections = 0;
+    for (const auto& u : book.units) sections += u.sections.size();
+    check(sections == 21, "data has 21 sections");
+    check(book.wordCount() == 220, "data has 220 words");
+
+    const WordMeta* meta = book.metaFor("霎时");
+    check(meta != nullptr, "meta found for 霎时");
+    if (meta) {
+        check(meta->risk == "高", "霎时 is high risk");
+        check(!meta->analysis.empty(), "霎时 has analysis");
+    }
+}
+
+void testMatching() {
+    std::vector<std::string> expected = {"奇观", "据说", "人山人海"};
+    std::vector<OcrLine> lines = {line("1 奇观"), line("据说"), line("人山人海")};
+    auto matches = alignWords(expected, lines);
+    check(matches.size() == 3, "match size");
+    check(matches[0].status == MatchStatus::Correct, "match exact");
+    check(matches[1].status == MatchStatus::Correct, "match second");
+    check(matches[2].status == MatchStatus::Correct, "match third");
+
+    auto wrong = alignWords({"奇观"}, {line("奇关")});
+    check(!wrong.empty() && wrong[0].status == MatchStatus::Wrong, "match wrong char");
+
+    auto unclear = alignWords({"奇观"}, {line("奇观", 0.05f)});
+    check(!unclear.empty() && unclear[0].status == MatchStatus::Unclear,
+          "low confidence unclear");
+
+    auto noisy = alignWords({"奇观", "据说"}, {line("汉字探险听写纸"), line("奇观")});
+    check(noisy[0].status == MatchStatus::Correct, "noise skipped");
+    check(noisy[1].status == MatchStatus::Unclear, "missing second unclear");
+}
+
+void testScoring() {
+    check(starsFor(10, 10, 0.0) == 3, "stars 100");
+    check(starsFor(8, 10, 0.0) == 2, "stars 80");
+    check(starsFor(7, 10, 0.0) == 1, "stars 70");
+    check(starsFor(8, 10, 0.7) == 3, "stars improvement");
+    RoundSummary s;
+    s.total = 10;
+    s.correct = 10;
+    s.maxCombo = 10;
+    auto r = computeReward(s, 0.0, false);
+    check(r.stars == 3 && r.combo == 5, "reward stars/combo");
+    check(r.xp == 285, "reward xp");
+}
+
+void testLeitner() {
+    auto good = applyReview(true, 1, 100);
+    check(good.box == 2 && good.nextReviewDay == 103, "leitner advance");
+    auto bad = applyReview(false, 3, 100);
+    check(bad.box == 1 && bad.nextReviewDay == 101, "leitner reset");
+}
+
+void testProgressStore() {
+    NSString* dir = YWDEnsureSubdirectory(@"selftest-progress");
+    ProgressStore* store = [[ProgressStore alloc] initWithDirectory:dir];
+    GameProfile p;
+    p.xp = 42;
+    p.coins = 7;
+    p.stars["1-0"] = 2;
+    p.bestAccuracy["1-0"] = 0.8;
+    p.words["奇观"].attempts = 3;
+    p.words["奇观"].wrong = 1;
+    p.words["奇观"].box = 2;
+    p.sessions.push_back({"1-0", "2026-11-29", 10, 8, 1, 1, 2});
+    [store saveProfile:p];
+    GameProfile q = [store loadProfile];
+    check(q.xp == 42, "progress xp round-trip");
+    check(q.coins == 7, "progress coins round-trip");
+    check(q.stars["1-0"] == 2, "progress stars round-trip");
+    check(q.words["奇观"].wrong == 1, "progress word stats round-trip");
+    check(q.sessions.size() == 1 && q.sessions[0].correct == 8, "progress session round-trip");
+}
+
+void testTts() {
+    NSString* dir = YWDEnsureSubdirectory(@"selftest-tts");
+    TtsService* tts = [[TtsService alloc] initWithDirectory:dir];
+    NSError* error = nil;
+    NSString* path = [tts prepareWord:@"奇观" error:&error];
+    check(path.length > 0, "tts generates audio");
+    if (path.length > 0) {
+        NSDictionary* attrs = [[NSFileManager defaultManager] attributesOfItemAtPath:path error:nil];
+        check([attrs[NSFileSize] longLongValue] > 1000, "tts audio non-trivial");
+        std::cout << "tts: " << path.UTF8String << "\n";
+    } else {
+        std::cerr << "tts error: " << (error.localizedDescription.UTF8String ?: "") << "\n";
+    }
+}
+
+void testCameras() {
+    CameraService* cameras = [[CameraService alloc] init];
+    NSArray<CameraDevice*>* devices = [cameras listDevices];
+    std::cout << "camera devices: " << devices.count << "\n";
+    for (CameraDevice* d in devices) {
+        std::cout << "  [" << d.index << "] " << d.name.UTF8String << "\n";
+    }
+}
+
+void testPhotoSheetPipeline() {
+    const NSInteger width = 700;
+    const NSInteger height = 900;
+    NSBitmapImageRep* rep = [[NSBitmapImageRep alloc]
+        initWithBitmapDataPlanes:NULL
+                      pixelsWide:width
+                      pixelsHigh:height
+                   bitsPerSample:8
+                 samplesPerPixel:4
+                        hasAlpha:YES
+                        isPlanar:NO
+                  colorSpaceName:NSCalibratedRGBColorSpace
+                     bytesPerRow:0
+                    bitsPerPixel:0];
+    if (!rep) {
+        check(false, "photo pipeline bitmap");
+        return;
+    }
+    NSGraphicsContext* ctx = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep];
+    [NSGraphicsContext saveGraphicsState];
+    [NSGraphicsContext setCurrentContext:ctx];
+    [[NSColor whiteColor] setFill];
+    NSRectFill(NSMakeRect(0, 0, width, height));
+    NSDictionary* numAttrs = @{
+        NSFontAttributeName: [NSFont monospacedSystemFontOfSize:30 weight:NSFontWeightMedium],
+        NSForegroundColorAttributeName: [NSColor colorWithWhite:0.3 alpha:1.0],
+    };
+    NSDictionary* wordAttrs = @{
+        NSFontAttributeName: [NSFont systemFontOfSize:38 weight:NSFontWeightMedium],
+        NSForegroundColorAttributeName: [NSColor blackColor],
+    };
+    [@"汉字探险 · 听写纸" drawAtPoint:NSMakePoint(50, 820)
+                       withAttributes:@{NSFontAttributeName: [NSFont boldSystemFontOfSize:24],
+                                        NSForegroundColorAttributeName: [NSColor blackColor]}];
+    NSArray<NSString*>* words = @[@"奇观", @"据说", @"人山人海"];
+    for (NSInteger i = 0; i < (NSInteger)words.count; ++i) {
+        const CGFloat y = 700 - i * 90;
+        [[NSString stringWithFormat:@"%ld", (long)(i + 1)] drawAtPoint:NSMakePoint(50, y)
+                                                        withAttributes:numAttrs];
+        [words[(NSUInteger)i] drawAtPoint:NSMakePoint(110, y - 4) withAttributes:wordAttrs];
+    }
+    [NSGraphicsContext restoreGraphicsState];
+
+    NSData* png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+    NSString* path = @"/tmp/ywd-sheet-smoke.png";
+    [png writeToFile:path atomically:YES];
+    std::cout << "sheet image: /tmp/ywd-sheet-smoke.png\n";
+
+    VisionOcrService* service = [[VisionOcrService alloc] init];
+    NSError* error = nil;
+    auto lines = [service recognizeLinesAtPath:path error:&error];
+    for (const auto& l : lines) {
+        std::cout << "sheet ocr: " << l.text << "\n";
+    }
+    std::vector<std::string> expected = {"奇观", "据说", "人山人海"};
+    auto matches = alignWords(expected, lines);
+    check(matches.size() == 3, "photo pipeline match size");
+    if (matches.size() == 3) {
+        check(matches[0].status == MatchStatus::Correct, "photo pipeline word1");
+        check(matches[1].status == MatchStatus::Correct, "photo pipeline word2");
+        check(matches[2].status == MatchStatus::Correct, "photo pipeline word3");
+    }
+}
+
+void testHandwritingPipeline() {
+    NSFont* font = [NSFont fontWithName:@"STXingkai" size:42];
+    if (!font) {
+        std::cout << "handwriting font unavailable; skipped\n";
+        return;
+    }
+    const NSInteger width = 700;
+    const NSInteger height = 900;
+    NSBitmapImageRep* rep = [[NSBitmapImageRep alloc]
+        initWithBitmapDataPlanes:NULL
+                      pixelsWide:width
+                      pixelsHigh:height
+                   bitsPerSample:8
+                 samplesPerPixel:4
+                        hasAlpha:YES
+                        isPlanar:NO
+                  colorSpaceName:NSCalibratedRGBColorSpace
+                     bytesPerRow:0
+                    bitsPerPixel:0];
+    if (!rep) {
+        check(false, "handwriting bitmap");
+        return;
+    }
+    NSGraphicsContext* ctx = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep];
+    [NSGraphicsContext saveGraphicsState];
+    [NSGraphicsContext setCurrentContext:ctx];
+    [[NSColor whiteColor] setFill];
+    NSRectFill(NSMakeRect(0, 0, width, height));
+    NSDictionary* numAttrs = @{
+        NSFontAttributeName: [NSFont monospacedSystemFontOfSize:28 weight:NSFontWeightMedium],
+        NSForegroundColorAttributeName: [NSColor colorWithWhite:0.3 alpha:1.0],
+    };
+    NSDictionary* wordAttrs = @{
+        NSFontAttributeName: font,
+        NSForegroundColorAttributeName: [NSColor blackColor],
+    };
+    NSArray<NSString*>* words = @[@"奇观", @"据说", @"霎时"];
+    for (NSInteger i = 0; i < (NSInteger)words.count; ++i) {
+        const CGFloat y = 700 - i * 100;
+        [[NSString stringWithFormat:@"%ld", (long)(i + 1)] drawAtPoint:NSMakePoint(50, y)
+                                                        withAttributes:numAttrs];
+        [words[(NSUInteger)i] drawAtPoint:NSMakePoint(110, y - 4) withAttributes:wordAttrs];
+    }
+    [NSGraphicsContext restoreGraphicsState];
+    NSData* png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+    NSString* path = @"/tmp/ywd-handwriting-smoke.png";
+    [png writeToFile:path atomically:YES];
+
+    VisionOcrService* service = [[VisionOcrService alloc] init];
+    NSError* error = nil;
+    auto lines = [service recognizeLinesAtPath:path error:&error];
+    for (const auto& l : lines) {
+        std::cout << "handwriting ocr: " << l.text << "\n";
+    }
+    std::vector<std::string> expected = {"奇观", "据说", "霎时"};
+    auto matches = alignWords(expected, lines);
+    int correct = 0;
+    for (const auto& m : matches) {
+        if (m.status == MatchStatus::Correct) ++correct;
+    }
+    std::cout << "handwriting correct: " << correct << "/3\n";
+    check(correct >= 2, "handwriting pipeline recognizes at least 2/3");
+}
+
+void testPdf() {
+    NSError* error = nil;
+    NSString* dir = YWDEnsureSubdirectory(@"print");
+    PdfSheetService* service = [[PdfSheetService alloc] init];
+    NSString* path = [service generateSheetForTitle:@"第1课 · 听写纸"
+                                          subtitle:@"第一单元 · 方块探险者"
+                                         wordCount:11
+                                       toDirectory:dir
+                                             error:&error];
+    check(path.length > 0, "pdf generated");
+    if (path.length > 0) {
+        NSDictionary* attrs = [[NSFileManager defaultManager] attributesOfItemAtPath:path error:nil];
+        check([attrs[NSFileSize] longLongValue] > 1000, "pdf non-trivial size");
+        std::cout << "pdf: " << path.UTF8String << "\n";
+    } else {
+        std::cerr << "pdf error: " << (error.localizedDescription.UTF8String ?: "") << "\n";
+    }
+}
+
+void testOcr() {
+    const NSInteger width = 900;
+    const NSInteger height = 520;
+    NSBitmapImageRep* rep = [[NSBitmapImageRep alloc]
+        initWithBitmapDataPlanes:NULL
+                      pixelsWide:width
+                      pixelsHigh:height
+                   bitsPerSample:8
+                 samplesPerPixel:4
+                        hasAlpha:YES
+                        isPlanar:NO
+                  colorSpaceName:NSCalibratedRGBColorSpace
+                     bytesPerRow:0
+                    bitsPerPixel:0];
+    if (!rep) {
+        check(false, "ocr test bitmap");
+        return;
+    }
+    NSGraphicsContext* ctx = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep];
+    [NSGraphicsContext saveGraphicsState];
+    [NSGraphicsContext setCurrentContext:ctx];
+    [[NSColor whiteColor] setFill];
+    NSRectFill(NSMakeRect(0, 0, width, height));
+    NSDictionary* attrs = @{
+        NSFontAttributeName: [NSFont boldSystemFontOfSize:64],
+        NSForegroundColorAttributeName: [NSColor blackColor],
+    };
+    [@"奇观" drawAtPoint:NSMakePoint(60, 380) withAttributes:attrs];
+    [@"霎时" drawAtPoint:NSMakePoint(60, 250) withAttributes:attrs];
+    [@"模糊" drawAtPoint:NSMakePoint(60, 120) withAttributes:attrs];
+    [NSGraphicsContext restoreGraphicsState];
+
+    NSData* png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+    NSString* path = [NSTemporaryDirectory() stringByAppendingPathComponent:@"ywd-ocr-smoke.png"];
+    [png writeToFile:path atomically:YES];
+
+    VisionOcrService* service = [[VisionOcrService alloc] init];
+    NSError* error = nil;
+    auto lines = [service recognizeLinesAtPath:path error:&error];
+    check(!lines.empty(), "ocr returns lines");
+    bool found = false;
+    for (const auto& l : lines) {
+        std::cout << "ocr: " << l.text << " (" << l.confidence << ")\n";
+        if (l.text.find("奇观") != std::string::npos ||
+            l.text.find("霎时") != std::string::npos ||
+            l.text.find("模糊") != std::string::npos) {
+            found = true;
+        }
+    }
+    check(found, "ocr recognizes one of the sample words");
+    if (!found && error) {
+        std::cerr << "ocr error: " << (error.localizedDescription.UTF8String ?: "") << "\n";
+    }
+}
+
+}  // namespace
+
+int YWD_RunSelfTest(void) {
+    @autoreleasepool {
+        [NSApplication sharedApplication];
+        failures = 0;
+        std::cout << "== YuwenDictation self-test ==\n";
+        std::cout << "data dir: " << YWDDataDirectory().UTF8String << "\n";
+        testData();
+        testMatching();
+        testScoring();
+        testLeitner();
+        testProgressStore();
+        testTts();
+        testCameras();
+        testPdf();
+        testOcr();
+        testPhotoSheetPipeline();
+        testHandwritingPipeline();
+        if (failures == 0) {
+            std::cout << "SELF-TEST PASSED\n";
+            return 0;
+        }
+        std::cerr << failures << " self-test failure(s)\n";
+        return 1;
+    }
+}
