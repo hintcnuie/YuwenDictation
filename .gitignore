@@ -1,0 +1,45 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# IDE
+.idea/
+.vscode/
+*.user
+CMakeUserPresets.json
+
+# Build
+build/
+cmake-build-*/
+out/
+*.dSYM/
+compile_commands.json
+
+# Models (large, downloaded separately)
+models/
+*.gguf
+*.safetensors
+*.onnx
+*.mlmodel
+*.mlpackage
+
+# Runtime user data / cache
+userdata/
+cache/
+print/
+*.log
+
+# Generated audio (keep small committed assets under assets/)
+assets/generated/
+assets/tmp/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Local secrets / environment
+.env
+*.local

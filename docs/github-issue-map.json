@@ -1,0 +1,262 @@
+{
+  "repo": "https://github.com/hintcnuie/YuwenDictation",
+  "project": "https://github.com/users/hintcnuie/projects/2",
+  "milestones": {
+    "S0": "Sprint 0 — 技术验证",
+    "M1": "MVP-1 — 听写闯关核心"
+  },
+  "issues": {
+    "US-M1-01": {
+      "number": 2,
+      "title": "US-M1-01 关卡地图与进度",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/2",
+      "id": "I_kwDOV_ZYyM8AAAABjXNc7w"
+    },
+    "US-M1-02": {
+      "number": 3,
+      "title": "US-M1-02 数据加载与校验",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/3",
+      "id": "I_kwDOV_ZYyM8AAAABjXNghg"
+    },
+    "US-M1-03": {
+      "number": 4,
+      "title": "US-M1-03 C++ 任务简报",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/4",
+      "id": "I_kwDOV_ZYyM8AAAABjXNj5Q"
+    },
+    "US-M1-04": {
+      "number": 5,
+      "title": "US-M1-04 “运行”开始任务",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/5",
+      "id": "I_kwDOV_ZYyM8AAAABjXNopw"
+    },
+    "US-M1-05": {
+      "number": 6,
+      "title": "US-M1-05 儿童语音听写（本地 + EdgeTTS 可选）",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/6",
+      "id": "I_kwDOV_ZYyM8AAAABjXNrjw"
+    },
+    "US-M1-06": {
+      "number": 7,
+      "title": "US-M1-06 听写流程控制",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/7",
+      "id": "I_kwDOV_ZYyM8AAAABjXNu3w"
+    },
+    "US-M1-07": {
+      "number": 8,
+      "title": "US-M1-07 家长快速勾选错词",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/8",
+      "id": "I_kwDOV_ZYyM8AAAABjXNyOQ"
+    },
+    "US-M1-08": {
+      "number": 9,
+      "title": "US-M1-08 三星/XP/能量币/连击结算",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/9",
+      "id": "I_kwDOV_ZYyM8AAAABjXN1sA"
+    },
+    "US-M1-09": {
+      "number": 10,
+      "title": "US-M1-09 错词本与复听写",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/10",
+      "id": "I_kwDOV_ZYyM8AAAABjXN6JA"
+    },
+    "US-M1-10": {
+      "number": 11,
+      "title": "US-M1-10 方块探险者主题与基础音频",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/11",
+      "id": "I_kwDOV_ZYyM8AAAABjXN9Sg"
+    },
+    "US-M1-11": {
+      "number": 12,
+      "title": "US-M1-11 CLion 构建、测试与文档",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/12",
+      "id": "I_kwDOV_ZYyM8AAAABjXOA0Q"
+    },
+    "S0-01": {
+      "number": 13,
+      "title": "S0-01 本机语音 + EdgeTTS 评估",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/13",
+      "id": "I_kwDOV_ZYyM8AAAABjXOEhQ"
+    },
+    "S0-02": {
+      "number": 14,
+      "title": "S0-02 网络打印测试（HP M132snw）",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/14",
+      "id": "I_kwDOV_ZYyM8AAAABjXOHMQ"
+    },
+    "S0-03": {
+      "number": 15,
+      "title": "S0-03 摄像头枚举/拍照/导入",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/15",
+      "id": "I_kwDOV_ZYyM8AAAABjXOKfQ"
+    },
+    "S0-04": {
+      "number": 16,
+      "title": "S0-04 ArUco 格纸校正与切格",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/16",
+      "id": "I_kwDOV_ZYyM8AAAABjXONNw"
+    },
+    "S0-05": {
+      "number": 17,
+      "title": "S0-05 手写识别基准（Vision / 4B / 8B）",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/17",
+      "id": "I_kwDOV_ZYyM8AAAABjXOQAw"
+    },
+    "S0-06": {
+      "number": 18,
+      "title": "S0-06 方块探险者游戏壳原型",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/18",
+      "id": "I_kwDOV_ZYyM8AAAABjXOTMA"
+    },
+    "S0-07": {
+      "number": 19,
+      "title": "S0-07 端到端时延与离线核查",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/19",
+      "id": "I_kwDOV_ZYyM8AAAABjXOWfQ"
+    },
+    "S0-08": {
+      "number": 20,
+      "title": "S0-08 跨平台构建骨架（macOS 先行，Windows 预留）",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/20",
+      "id": "I_kwDOV_ZYyM8AAAABjXOZXA"
+    },
+    "S0-09": {
+      "number": 21,
+      "title": "S0-09 数据/需求/架构复核",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/21",
+      "id": null
+    },
+    "T-M1-001": {
+      "number": 1,
+      "title": "T-M1-001 初始化仓库与工程骨架",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/1",
+      "id": "I_kwDOV_ZYyM8AAAABjXKPyQ"
+    },
+    "T-M1-002": {
+      "number": 22,
+      "title": "T-M1-002 数据模型与 JSON 加载/校验",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/22",
+      "id": null
+    },
+    "T-M1-003": {
+      "number": 23,
+      "title": "T-M1-003 游戏档案与进度存储",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/23",
+      "id": null
+    },
+    "T-M1-004": {
+      "number": 24,
+      "title": "T-M1-004 关卡地图 UI",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/24",
+      "id": null
+    },
+    "T-M1-005": {
+      "number": 25,
+      "title": "T-M1-005 C++ 任务简报生成与高亮",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/25",
+      "id": null
+    },
+    "T-M1-006": {
+      "number": 26,
+      "title": "T-M1-006 运行按钮与任务状态机",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/26",
+      "id": null
+    },
+    "T-M1-007": {
+      "number": 27,
+      "title": "T-M1-007 本地 TTS 后端（Tingting）",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/27",
+      "id": null
+    },
+    "T-M1-008": {
+      "number": 28,
+      "title": "T-M1-008 EdgeTTS 预生成工具",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/28",
+      "id": null
+    },
+    "T-M1-009": {
+      "number": 29,
+      "title": "T-M1-009 听写引擎（计时/控制/草稿）",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/29",
+      "id": null
+    },
+    "T-M1-010": {
+      "number": 30,
+      "title": "T-M1-010 听写页 UI",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/30",
+      "id": null
+    },
+    "T-M1-011": {
+      "number": 31,
+      "title": "T-M1-011 家长勾错词 UI",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/31",
+      "id": null
+    },
+    "T-M1-012": {
+      "number": 32,
+      "title": "T-M1-012 结算规则引擎（三星/XP/能量币/连击）",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/32",
+      "id": null
+    },
+    "T-M1-013": {
+      "number": 33,
+      "title": "T-M1-013 结算页 UI（方块探险者）",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/33",
+      "id": null
+    },
+    "T-M1-014": {
+      "number": 34,
+      "title": "T-M1-014 错词本与 Leitner 调度",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/34",
+      "id": null
+    },
+    "T-M1-015": {
+      "number": 35,
+      "title": "T-M1-015 复听写会话生成",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/35",
+      "id": null
+    },
+    "T-M1-016": {
+      "number": 36,
+      "title": "T-M1-016 方块探险者主题",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/36",
+      "id": null
+    },
+    "T-M1-017": {
+      "number": 37,
+      "title": "T-M1-017 基础音频（CC0 BGM/SFX）",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/37",
+      "id": null
+    },
+    "T-M1-018": {
+      "number": 38,
+      "title": "T-M1-018 设置页（语音/音量/主题/数据）",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/38",
+      "id": null
+    },
+    "T-M1-019": {
+      "number": 39,
+      "title": "T-M1-019 首次启动向导",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/39",
+      "id": null
+    },
+    "T-M1-020": {
+      "number": 40,
+      "title": "T-M1-020 测试与测试记录",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/40",
+      "id": null
+    },
+    "T-M1-021": {
+      "number": 41,
+      "title": "T-M1-021 CLion / CMake Presets / README",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/41",
+      "id": null
+    },
+    "T-M1-022": {
+      "number": 42,
+      "title": "T-M1-022 离线核查",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/42",
+      "id": null
+    }
+  }
+}

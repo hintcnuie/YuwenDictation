@@ -1,0 +1,14 @@
+{
+  "title": "小学语文词语表",
+  "total_words": 220,
+  "units": [
+    {
+      "unit": 1,
+      "unit_name": "第一单元",
+      "sections": [
+        { "type": "lesson", "lesson_no": 1, "label": "第1课", "words": ["奇观"] },
+        { "type": "yuandi", "label": "第一单元语文园地", "words": ["提纲"] }
+      ]
+    }
+  ]
+}
