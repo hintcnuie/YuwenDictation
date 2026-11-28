@@ -2,7 +2,9 @@
 
 > 一个人教版四年级上册的汉字听写闯关游戏：孩子选关卡 → 看 C++ 任务简报 → 点“运行” → 听儿童化语音写词 → 家长勾选 → 三星/经验/能量币结算 → 错词复习。
 >
-> 当前阶段：**Sprint 0（技术验证）**；第一个 MVP（MVP-1）Backlog 已建立并进入看板。
+> 当前阶段：**MVP-1 已实现（拍照自动评分版），等待 2026-11-29 09:00 后人工 Review**。
+>
+> 本轮包含：地图 → C++ 任务简报 → 儿童语音听写 → 打印听写纸 → 拍照/导入 → Apple Vision 本地 OCR → 对齐评分 → 家长确认 → 三星/XP/能量币结算 → 错词复习。
 
 ## 状态
 
@@ -10,9 +12,11 @@
 - 看板：[YuwenDictation — MVP Kanban](https://github.com/users/hintcnuie/projects/2)
   - 首次打开 `Kanban` 视图后，点一次 `Group by → Status`（GitHub API 不支持写分组），即可看到 Backlog / Ready / In Progress / In Review / Done / Blocked 列。
   - 另有 `Human Review Queue` 视图，已过滤为 `status:"In Review"`，专门放待人工 Review 的任务。
-- Sprint 0：9 个技术验证 Issue，全部 `Ready`
-- MVP-1：11 个用户故事 + 22 个开发任务，见 [Issue 映射](docs/github-issue-map.md)
-- 当前进行中：`T-M1-001 初始化仓库与工程骨架`（#1，等待人工 Review）
+- Sprint 0：9 个技术验证 Issue（语音、打印、摄像头、ArUco、识别基准、游戏壳、离线）
+- MVP-1：12 个用户故事 + 27 个开发任务（含新增“拍照自动评分” #43 / #44–#48），见 [Issue 映射](docs/github-issue-map.md)
+- 已实现：地图/简报/听写/拍照评分/结算/错词复习/PDF 听写纸；详见 [MVP-1 实现说明](docs/06-MVP1-实现说明.md)
+- 当前分支：`feat/mvp1-photo-scoring`；实现任务已进入 `In Review`，等待人工 Review
+- 已 Done：`T-M1-001 初始化仓库与工程骨架`（#1）
 
 ## 已确认的产品决策
 
@@ -34,20 +38,34 @@
 - [游戏化设计（方块探险者）](docs/03-游戏化设计.md)
 - [MVP-1 用户故事与任务分解](docs/04-MVP1-用户故事与任务分解.md)
 - [GitHub 协作与看板规则](docs/05-GitHub协作与看板.md)
+- [MVP-1 实现说明（拍照自动评分版）](docs/06-MVP1-实现说明.md)
 - [Issue 映射](docs/github-issue-map.md)
 - [测试记录与覆盖率](docs/测试记录与覆盖率.md)
 
-## 构建（当前为最小骨架）
+## 构建与运行
 
-依赖：CMake ≥ 3.25、系统 `make`（或可用的 Ninja）、C++20 编译器（macOS 用 Apple clang）。Qt/OpenCV/llama.cpp 在 Sprint 0/后续任务中接入。
+依赖：CMake ≥ 3.25、系统 `make`（或可用的 Ninja）、C++20 编译器（macOS 用 Apple clang）、macOS 13+。
+本轮不依赖 Qt/OpenCV/llama.cpp；使用 AppKit、AVFoundation、Vision、ffmpeg、`say`/`afconvert`。
 
 ```bash
 cmake --preset macos-debug
 cmake --build --preset macos-debug
-./build/macos-debug/yuwen_dictation
+open build/macos-debug/yuwen_dictation.app
+# 或
+./build/macos-debug/yuwen_dictation.app/Contents/MacOS/yuwen_dictation
 ```
 
-CLion：打开项目根目录，选择 `CMakeLists.txt`，使用 `macos-debug` 预设；运行工作目录设为项目根目录。
+CLion：打开项目根目录，选择 `CMakeLists.txt`，使用 `macos-debug` 预设；目标 `yuwen_dictation` 为 macOS App Bundle。
+
+### 测试
+
+```bash
+ctest --test-dir build/macos-debug --output-on-failure
+./build/macos-debug/yuwen_dictation.app/Contents/MacOS/yuwen_dictation --self-test
+./build/macos-debug/yuwen_dictation.app/Contents/MacOS/yuwen_dictation --ui-smoke
+```
+
+当前测试覆盖：数据 220 词、匹配/错字/低置信/跳行、三星/XP/能量币、Leitner、存档 round-trip、TTS 生成、摄像头枚举、PDF 生成、打印体 OCR 3/3、手写体 OCR 2/3、UI 页面构建。
 
 ## 目录
 
@@ -55,9 +73,9 @@ CLion：打开项目根目录，选择 `CMakeLists.txt`，使用 `macos-debug` �
 data/            主词语表 + 易错频次分析
 docs/            需求、技术分析、游戏化、MVP 任务、协作规则
 scripts/         开发/运维脚本（含 GitHub bootstrap）
-src/             C++ 源码（当前仅最小入口）
+src/             C++/ObjC++ 源码：core/data/services/ui + 自测
 assets/          原创/CC0 音频、皮肤、字体（CREDITS 记录许可证）
-tests/           单元/集成测试（后续）
+tests/           核心单元测试 + 自测入口
 models/          本地模型（不提交；下载脚本管理）
 ```
 
@@ -66,16 +84,17 @@ models/          本地模型（不提交；下载脚本管理）
 - 运行时**不联网**：无遥测、无云同步、无在线排行榜。
 - EdgeTTS 仅在“预生成语音”时联网；生成后缓存为 WAV，听写时离线播放；缓存缺失回退本机 Tingting。
 - 照片、成绩、语音只保存在本机；图片默认保留，支持手动删除。
-- 本地视觉模型（MVP-2）通过 `llama-server` 绑定 `127.0.0.1`，不对外监听。
+- 本轮拍照评分使用 Apple Vision（系统内置、本地）；Qwen3-VL 8B 复核将在 Sprint 0 基准后接入，届时仅绑定 `127.0.0.1`。
+- 摄像头拍照通过本机 `ffmpeg`；首次使用需给 CLion/Terminal 授予摄像头权限；导入图片不受影响。
 
 ## 路线图
 
 | 阶段 | 内容 | 状态 |
 |---|---|---|
-| Sprint 0 | 音色/EdgeTTS、打印、摄像头、ArUco、识别基准、游戏壳、离线核查 | Ready |
-| MVP-1 | 地图 → C++ 任务简报 → 运行 → 听写 → 家长勾错词 → 三星结算 → 错词复习 | Backlog |
-| MVP-2 | 打印格纸 → 拍照/导入 → 校正切格 → 本地识别 → 家长确认 → 结算 | 规划 |
-| 后续 | Boss、皮肤/基地、家长报告、Windows、Android 互通 | 规划 |
+| Sprint 0 | 音色/EdgeTTS、打印、摄像头、ArUco、识别基准、游戏壳、离线核查 | 部分验证完成；Qwen 8B/EdgeTTS 待后续 |
+| MVP-1 | 地图 → C++ 简报 → 听写 → 打印 → 拍照/导入 → Vision OCR → 确认 → 三星/错词复习 | **已实现，In Review** |
+| MVP-2 | Qwen3-VL 8B 复核、ArUco 校正、EdgeTTS、BGM/皮肤、Boss、家长报告 | 规划 |
+| Windows | 平台后端与打包 | 下个 MVP |
 
 ## 贡献与追踪
 

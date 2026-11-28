@@ -72,6 +72,12 @@
       "url": "https://github.com/hintcnuie/YuwenDictation/issues/12",
       "id": "I_kwDOV_ZYyM8AAAABjXOA0Q"
     },
+    "US-M1-12": {
+      "number": 43,
+      "title": "US-M1-12 拍照自动评分",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/43",
+      "id": null
+    },
     "S0-01": {
       "number": 13,
       "title": "S0-01 本机语音 + EdgeTTS 评估",
@@ -256,6 +262,36 @@
       "number": 42,
       "title": "T-M1-022 离线核查",
       "url": "https://github.com/hintcnuie/YuwenDictation/issues/42",
+      "id": null
+    },
+    "T-M1-023": {
+      "number": 44,
+      "title": "T-M1-023 打印听写纸 PDF",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/44",
+      "id": null
+    },
+    "T-M1-024": {
+      "number": 45,
+      "title": "T-M1-024 摄像头选择/拍照/导入",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/45",
+      "id": null
+    },
+    "T-M1-025": {
+      "number": 46,
+      "title": "T-M1-025 Vision OCR 手写识别",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/46",
+      "id": null
+    },
+    "T-M1-026": {
+      "number": 47,
+      "title": "T-M1-026 识别对齐与自动评分",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/47",
+      "id": null
+    },
+    "T-M1-027": {
+      "number": 48,
+      "title": "T-M1-027 拍照确认/修正 UI",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/48",
       "id": null
     }
   }
