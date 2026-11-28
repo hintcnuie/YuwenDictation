@@ -39,6 +39,7 @@
 - [MVP-1 用户故事与任务分解](docs/04-MVP1-用户故事与任务分解.md)
 - [GitHub 协作与看板规则](docs/05-GitHub协作与看板.md)
 - [MVP-1 实现说明（拍照自动评分版）](docs/06-MVP1-实现说明.md)
+- [EdgeTTS 预生成（可选，离线播放）](docs/07-EdgeTTS预生成.md)
 - [Issue 映射](docs/github-issue-map.md)
 - [测试记录与覆盖率](docs/测试记录与覆盖率.md)
 
