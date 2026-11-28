@@ -93,7 +93,7 @@ models/          本地模型（不提交；下载脚本管理）
 |---|---|---|
 | Sprint 0 | 音色/EdgeTTS、打印、摄像头、ArUco、识别基准、游戏壳、离线核查 | 部分验证完成；Qwen 8B/EdgeTTS 待后续 |
 | MVP-1 | 地图 → C++ 简报 → 听写 → 打印 → 拍照/导入 → Vision OCR → 确认 → 三星/错词复习 | **已实现，In Review** |
-| MVP-2 | Qwen3-VL 8B 复核、ArUco 校正、EdgeTTS、BGM/皮肤、Boss、家长报告 | 规划 |
+| MVP-2 | Qwen3-VL 8B 复核、ArUco 校正、EdgeTTS、更多皮肤/Boss、家长报告 | 规划 |
 | Windows | 平台后端与打包 | 下个 MVP |
 
 ## 贡献与追踪
