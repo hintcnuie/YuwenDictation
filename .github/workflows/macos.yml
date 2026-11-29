@@ -1,0 +1,26 @@
+name: macOS
+
+on:
+  push:
+    branches: [main, "feat/**", "fix/**", "chore/**"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: macOS app build + core tests
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake --preset macos-debug
+
+      - name: Build
+        run: cmake --build --preset macos-debug
+
+      - name: Core tests
+        run: ctest --test-dir build/macos-debug -R core_tests --output-on-failure
+
+      - name: UI smoke
+        run: ./build/macos-debug/yuwen_dictation.app/Contents/MacOS/yuwen_dictation --ui-smoke

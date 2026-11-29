@@ -1,0 +1,26 @@
+name: Windows core
+
+on:
+  push:
+    branches: [main, "feat/**", "fix/**", "chore/**"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  core:
+    name: Windows core build + tests
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (portable core only)
+        run: >
+          cmake -S . -B build/windows-core
+          -G "Visual Studio 17 2022" -A x64
+          -DYWD_CORE_ONLY=ON
+
+      - name: Build
+        run: cmake --build build/windows-core --config Debug --parallel
+
+      - name: Test
+        run: ctest --test-dir build/windows-core -C Debug --output-on-failure

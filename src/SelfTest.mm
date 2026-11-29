@@ -1,6 +1,7 @@
 #import <AppKit/AppKit.h>
 
 #include <cmath>
+#include <cstdlib>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -12,10 +13,12 @@
 #import "AppPaths.h"
 #import "CameraService.h"
 #import "PdfSheetService.h"
+#import "PhotoService.h"
 #import "PinyinService.h"
 #import "ProgressStore.h"
 #import "SettingsStore.h"
 #import "TtsService.h"
+#import "VoiceProfiles.h"
 #import "VisionOcrService.h"
 
 namespace {
@@ -297,6 +300,25 @@ void testTtsCacheKeys() {
     check([[TtsService edgeCacheKeyForWord:@"奇观" profile:@"unknown"
                                      rate:145 pitch:48] isEqualToString:xiaoyi],
           "tts unknown profile falls back to xiaoyi key");
+
+    NSString* gatewayGirl = [TtsService gatewayCacheKeyForWord:@"奇观" voice:@"girl_9y"
+                                                          rate:145 pitch:48];
+    NSString* gatewayBoy = [TtsService gatewayCacheKeyForWord:@"奇观" voice:@"boy_8y"
+                                                         rate:145 pitch:48];
+    NSString* gatewayNarrator = [TtsService gatewayCacheKeyForWord:@"奇观" voice:@"narrator_f"
+                                                              rate:145 pitch:48];
+    check([gatewayGirl isEqualToString:@"bb1c78807ef0e3e7"],
+          "tts gateway girl_9y cache key matches probe script");
+    check([gatewayBoy isEqualToString:@"56f48b4315ee7d34"],
+          "tts gateway boy_8y cache key matches probe script");
+    check([gatewayNarrator isEqualToString:@"18cf654107fc86f8"],
+          "tts gateway narrator_f cache key matches probe script");
+    check([[TtsService gatewayCacheKeyForWord:@"奇观" voice:@"  "
+                                        rate:145 pitch:48] isEqualToString:gatewayGirl],
+          "tts empty gateway voice falls back to girl_9y key");
+    check(![gatewayGirl isEqualToString:xiaoyi] &&
+              ![gatewayGirl isEqualToString:local],
+          "tts gateway keys never collide with Edge or local keys");
 }
 
 void testTtsCacheSelection() {
@@ -337,6 +359,191 @@ void testTtsCacheSelection() {
     picked = [tts prepareWord:@"奇观" error:&error];
     check([picked isEqualToString:localPath],
           "tts cache-off ignores prewarmed Edge clip");
+
+    tts.cacheEnabled = YES;
+    tts.gatewayBaseURL = @"";
+    tts.gatewayVoice = @"girl_9y";
+    tts.gatewayEnabled = YES;
+    NSString* gatewayKey = [TtsService gatewayCacheKeyForWord:@"奇观" voice:@"girl_9y"
+                                                         rate:145 pitch:48];
+    NSString* gatewayPath = [dir stringByAppendingPathComponent:
+                                       [gatewayKey stringByAppendingString:@".wav"]];
+    [[NSData data] writeToFile:gatewayPath atomically:YES];
+    picked = [tts prepareWord:@"奇观" error:&error];
+    check([picked isEqualToString:gatewayPath],
+          "tts prefers prewarmed gateway clip over Edge");
+    tts.gatewayVoice = @"boy_8y";
+    picked = [tts prepareWord:@"奇观" error:&error];
+    check([picked isEqualToString:yunxiaPath],
+          "tts gateway voice isolation falls back to Edge");
+    tts.gatewayEnabled = NO;
+    picked = [tts prepareWord:@"奇观" error:&error];
+    check([picked isEqualToString:yunxiaPath],
+          "tts gateway-off ignores prewarmed gateway clip");
+}
+
+void testGatewayLive() {
+    const char* env = std::getenv("YWD_TTS_GATEWAY_URL");
+    if (!env || !*env) {
+        std::cout << "skip: tts gateway live (set YWD_TTS_GATEWAY_URL to run)\n";
+        return;
+    }
+    NSString* dir = YWDEnsureSubdirectory(@"selftest-tts-gateway");
+    TtsService* tts = [[TtsService alloc] initWithDirectory:dir];
+    tts.gatewayEnabled = YES;
+    tts.gatewayBaseURL = [NSString stringWithUTF8String:env];
+    tts.gatewayVoice = @"girl_9y";
+
+    NSString* summary = nil;
+    NSError* error = nil;
+    BOOL ok = [tts probeGatewayWithSummary:&summary error:&error];
+    check(ok, "tts gateway health probe");
+    if (ok) {
+        std::cout << "gateway: " << (summary.UTF8String ?: "") << "\n";
+    } else {
+        std::cerr << "gateway probe error: "
+                  << (error.localizedDescription.UTF8String ?: "") << "\n";
+    }
+
+    if (ok) {
+        error = nil;
+        NSString* path = [tts prepareWord:@"奇观" error:&error];
+        check(path.length > 0, "tts gateway synthesis returns audio");
+        if (path.length > 0) {
+            NSDictionary* attrs =
+                [[NSFileManager defaultManager] attributesOfItemAtPath:path error:nil];
+            check([attrs[NSFileSize] longLongValue] > 1000,
+                  "tts gateway audio non-trivial");
+            std::cout << "gateway tts: " << path.UTF8String << "\n";
+        } else {
+            std::cerr << "gateway tts error: "
+                      << (error.localizedDescription.UTF8String ?: "") << "\n";
+        }
+    }
+}
+
+void testPhotoOrientation() {
+    const NSInteger width = 900;
+    const NSInteger height = 600;
+    NSBitmapImageRep* rep = [[NSBitmapImageRep alloc]
+        initWithBitmapDataPlanes:NULL
+                      pixelsWide:width
+                      pixelsHigh:height
+                   bitsPerSample:8
+                 samplesPerPixel:4
+                        hasAlpha:YES
+                        isPlanar:NO
+                  colorSpaceName:NSCalibratedRGBColorSpace
+                     bytesPerRow:0
+                    bitsPerPixel:0];
+    if (!rep) {
+        check(false, "photo orientation bitmap");
+        return;
+    }
+    NSGraphicsContext* ctx = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep];
+    [NSGraphicsContext saveGraphicsState];
+    [NSGraphicsContext setCurrentContext:ctx];
+    [[NSColor whiteColor] setFill];
+    NSRectFill(NSMakeRect(0, 0, width, height));
+    NSDictionary* attrs = @{
+        NSFontAttributeName: [NSFont systemFontOfSize:56 weight:NSFontWeightMedium],
+        NSForegroundColorAttributeName: [NSColor blackColor],
+    };
+    NSDictionary* smallAttrs = @{
+        NSFontAttributeName: [NSFont systemFontOfSize:32 weight:NSFontWeightMedium],
+        NSForegroundColorAttributeName: [NSColor blackColor],
+    };
+    [@"听写纸 姓名 日期 班级" drawAtPoint:NSMakePoint(60, 500) withAttributes:smallAttrs];
+    [@"奇观 据说 人山人海" drawAtPoint:NSMakePoint(60, 280) withAttributes:attrs];
+    [@"上册·方块探险者" drawAtPoint:NSMakePoint(60, 50) withAttributes:smallAttrs];
+    [NSGraphicsContext restoreGraphicsState];
+
+    NSString* dir = YWDEnsureSubdirectory(@"selftest-photo");
+    NSFileManager* fm = [NSFileManager defaultManager];
+    for (NSString* name in [fm contentsOfDirectoryAtPath:dir error:nil]) {
+        [fm removeItemAtPath:[dir stringByAppendingPathComponent:name] error:nil];
+    }
+
+    // Simulate a sideways camera frame: rotate the upright sheet one quarter
+    // turn, then let PhotoService find and undo it.
+    CGImageRef sideways = [PhotoService newRotatedImage:rep.CGImage clockwiseTurns:1];
+    check(sideways != NULL, "photo rotation helper creates image");
+    if (!sideways) return;
+    NSBitmapImageRep* sidewaysRep = [[NSBitmapImageRep alloc] initWithCGImage:sideways];
+    CGImageRelease(sideways);
+    NSData* sidewaysJPEG = [sidewaysRep
+        representationUsingType:NSBitmapImageFileTypeJPEG
+                     properties:@{NSImageCompressionFactor: @0.92}];
+    NSString* sidewaysPath = [dir stringByAppendingPathComponent:@"sideways.jpg"];
+    [sidewaysJPEG writeToFile:sidewaysPath atomically:YES];
+
+    NSInteger turns = 0;
+    NSError* error = nil;
+    BOOL normalized = [PhotoService normalizeOrientationAtPath:sidewaysPath
+                                                 appliedTurns:&turns
+                                                        error:&error];
+    check(normalized, "photo orientation normalization succeeds");
+    // The synthetic frame was rotated one quarter turn; restoring it needs
+    // three turns in the same convention (1 + 3 = 4 = upright).
+    check(turns == 3, "photo orientation detects the inverse quarter turn");
+
+    VisionOcrService* ocr = [[VisionOcrService alloc] init];
+    auto lines = [ocr recognizeLinesAtPath:sidewaysPath error:&error];
+    bool found = false;
+    for (const auto& line : lines) {
+        std::cout << "photo ocr: " << line.text << "\n";
+        if (line.text.find("奇观") != std::string::npos ||
+            line.text.find("据说") != std::string::npos ||
+            line.text.find("人山人海") != std::string::npos) {
+            found = true;
+        }
+    }
+    check(found, "photo orientation restores readable text");
+
+    NSBitmapImageRep* uprightRep = [[NSBitmapImageRep alloc] initWithCGImage:rep.CGImage];
+    NSData* uprightJPEG = [uprightRep
+        representationUsingType:NSBitmapImageFileTypeJPEG
+                     properties:@{NSImageCompressionFactor: @0.92}];
+    NSString* uprightPath = [dir stringByAppendingPathComponent:@"upright.jpg"];
+    [uprightJPEG writeToFile:uprightPath atomically:YES];
+    NSInteger uprightTurns = 99;
+    normalized = [PhotoService normalizeOrientationAtPath:uprightPath
+                                            appliedTurns:&uprightTurns
+                                                   error:&error];
+    check(normalized && uprightTurns == 0,
+          "photo orientation leaves upright images untouched");
+}
+
+void testPhotoOrientationLive() {
+    const char* env = std::getenv("YWD_PHOTO_TEST_PATH");
+    if (!env || !*env) {
+        std::cout << "skip: photo orientation live (set YWD_PHOTO_TEST_PATH to run)\n";
+        return;
+    }
+    NSString* source = [NSString stringWithUTF8String:env];
+    NSString* copy = [NSTemporaryDirectory()
+        stringByAppendingPathComponent:@"ywd-photo-orientation-live.jpg"];
+    NSFileManager* fm = [NSFileManager defaultManager];
+    [fm removeItemAtPath:copy error:nil];
+    if (![fm copyItemAtPath:source toPath:copy error:nil]) {
+        check(false, "photo orientation live copies sample");
+        return;
+    }
+
+    NSInteger turns = 0;
+    NSError* error = nil;
+    BOOL normalized = [PhotoService normalizeOrientationAtPath:copy
+                                                 appliedTurns:&turns
+                                                        error:&error];
+    check(normalized, "photo orientation live normalization");
+    std::cout << "photo orientation live turns=" << turns << "\n";
+
+    VisionOcrService* ocr = [[VisionOcrService alloc] init];
+    auto lines = [ocr recognizeLinesAtPath:copy error:&error];
+    check(!lines.empty(), "photo orientation live OCR returns lines");
+    for (std::size_t i = 0; i < lines.size() && i < 8; ++i) {
+        std::cout << "photo live ocr: " << lines[i].text << "\n";
+    }
 }
 
 void testSettings() {
@@ -354,6 +561,11 @@ void testSettings() {
     check(defaults.edgeTtsCacheEnabled, "settings default edge cache on");
     check([defaults.voiceProfile isEqualToString:@"xiaoyi"], "settings default voice profile");
     check(defaults.ttsProxy.length == 0, "settings default proxy empty");
+    check(!defaults.lanTtsEnabled, "settings default LAN TTS off");
+    check([defaults.lanTtsBaseURL isEqualToString:YWDGatewayDefaultBaseURL()],
+          "settings default LAN TTS address");
+    check([defaults.lanTtsVoice isEqualToString:@"girl_9y"],
+          "settings default LAN TTS voice");
     check([defaults.theme isEqualToString:@"light-blue"], "settings default theme");
 
     defaults.speechRate = 999;
@@ -365,6 +577,9 @@ void testSettings() {
     defaults.focusMode = YES;
     defaults.voiceProfile = @"unknown-profile";
     defaults.ttsProxy = @"  127.0.0.1:9098  ";
+    defaults.lanTtsEnabled = YES;
+    defaults.lanTtsBaseURL = @"  192.168.50.249:8080/  ";
+    defaults.lanTtsVoice = @"boy_8y";
     NSError* error = nil;
     check([store saveSettings:defaults error:&error], "settings save succeeds");
     AppSettings* loaded = [store loadSettings];
@@ -379,6 +594,22 @@ void testSettings() {
           "settings normalizes unknown voice profile");
     check([loaded.ttsProxy isEqualToString:@"127.0.0.1:9098"],
           "settings trims proxy");
+    check(loaded.lanTtsEnabled, "settings persists LAN TTS enabled");
+    check([loaded.lanTtsBaseURL isEqualToString:@"192.168.50.249:8080"],
+          "settings trims LAN TTS address trailing slash");
+    check([loaded.lanTtsVoice isEqualToString:@"boy_8y"],
+          "settings persists LAN TTS voice");
+
+    defaults.lanTtsVoice = @"   ";
+    defaults.lanTtsBaseURL = @"";
+    check([store saveSettings:defaults error:&error], "settings saves blank LAN TTS fields");
+    AppSettings* blankGateway = [store loadSettings];
+    check([blankGateway.lanTtsVoice isEqualToString:@"girl_9y"],
+          "settings normalizes blank LAN TTS voice");
+    check(blankGateway.lanTtsBaseURL.length == 0,
+          "settings keeps deliberately blank LAN TTS address");
+    defaults.lanTtsBaseURL = YWDGatewayDefaultBaseURL();
+    defaults.lanTtsVoice = @"boy_8y";
 
     defaults.voiceProfile = @"yunxia";
     defaults.ttsProxy = @"";
@@ -510,6 +741,9 @@ int YWD_RunSelfTest(void) {
         testTts();
         testTtsCacheKeys();
         testTtsCacheSelection();
+        testGatewayLive();
+        testPhotoOrientation();
+        testPhotoOrientationLive();
         testCameras();
         testSettings();
         testPinyin();

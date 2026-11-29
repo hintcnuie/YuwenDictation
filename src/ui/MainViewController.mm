@@ -22,6 +22,7 @@
 #import "PinyinService.h"
 #import "ProgressStore.h"
 #import "SettingsStore.h"
+#import "PhotoService.h"
 #import "TtsService.h"
 #import "VisionOcrService.h"
 #import "VoiceProfiles.h"
@@ -193,6 +194,17 @@ struct LessonRef {
 @property (nonatomic, strong) NSSegmentedControl* settingsVoiceProfileControl;
 @property (nonatomic, strong) NSTextField* settingsProxyField;
 @property (nonatomic, strong) NSButton* settingsPrewarmButton;
+@property (nonatomic, strong) NSButton* settingsGatewayEnabledCheckbox;
+@property (nonatomic, strong) NSTextField* settingsGatewayURLField;
+@property (nonatomic, strong) NSPopUpButton* settingsGatewayVoicePopup;
+@property (nonatomic, strong) NSButton* settingsGatewayProbeButton;
+@property (nonatomic, strong) NSButton* settingsGatewayPreviewButton;
+@property (nonatomic, strong) NSButton* settingsGatewayPrewarmButton;
+@property (nonatomic, strong) NSTextField* settingsGatewayStatus;
+@property (nonatomic) BOOL gatewayPrewarmRunning;
+@property (nonatomic) NSInteger gatewayPrewarmDone;
+@property (nonatomic) NSInteger gatewayPrewarmTotal;
+@property (nonatomic) NSInteger gatewayPrewarmFailed;
 @property (nonatomic, strong) NSTask* prewarmTask;
 @property (nonatomic, copy) NSString* prewarmBuffer;
 @property (nonatomic, copy) NSString* prewarmLastError;
@@ -514,6 +526,9 @@ struct LessonRef {
     self.tts.volume = _settings.voiceVolume;
     self.tts.cacheEnabled = _settings.edgeTtsCacheEnabled;
     self.tts.voiceProfile = _settings.voiceProfile;
+    self.tts.gatewayEnabled = _settings.lanTtsEnabled;
+    self.tts.gatewayBaseURL = _settings.lanTtsBaseURL;
+    self.tts.gatewayVoice = _settings.lanTtsVoice;
 
     const BOOL focus = _settings.focusMode;
     self.audio.musicEnabled = _settings.musicEnabled && !focus;
@@ -564,6 +579,16 @@ struct LessonRef {
     if (self.settingsProxyField) {
         self.settingsProxyField.stringValue = _settings.ttsProxy ?: @"";
     }
+    if (self.settingsGatewayEnabledCheckbox) {
+        self.settingsGatewayEnabledCheckbox.state =
+            (_settings.lanTtsEnabled ? NSControlStateValueOn : NSControlStateValueOff);
+    }
+    if (self.settingsGatewayURLField) {
+        self.settingsGatewayURLField.stringValue = _settings.lanTtsBaseURL ?: @"";
+    }
+    if (self.settingsGatewayVoicePopup) {
+        [self selectGatewayVoice:_settings.lanTtsVoice];
+    }
     self.settingsVoiceCheckbox.state =
         (_settings.voiceEnabled ? NSControlStateValueOn : NSControlStateValueOff);
     self.settingsSfxCheckbox.state =
@@ -609,6 +634,20 @@ struct LessonRef {
     if (self.settingsProxyField) {
         _settings.ttsProxy = [self.settingsProxyField.stringValue
             stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    }
+    if (self.settingsGatewayEnabledCheckbox) {
+        _settings.lanTtsEnabled =
+            (self.settingsGatewayEnabledCheckbox.state == NSControlStateValueOn);
+    }
+    if (self.settingsGatewayURLField) {
+        _settings.lanTtsBaseURL = [self.settingsGatewayURLField.stringValue
+            stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    }
+    if (self.settingsGatewayVoicePopup) {
+        NSString* voice = self.settingsGatewayVoicePopup.selectedItem.representedObject;
+        if ([voice isKindOfClass:[NSString class]] && voice.length > 0) {
+            _settings.lanTtsVoice = voice;
+        }
     }
     _settings.voiceEnabled = (self.settingsVoiceCheckbox.state == NSControlStateValueOn);
     _settings.sfxEnabled = (self.settingsSfxCheckbox.state == NSControlStateValueOn);
@@ -662,7 +701,7 @@ struct LessonRef {
                                         font:[NSFont systemFontOfSize:24 weight:NSFontWeightBold]
                                        color:YWDText()];
     [page addSubview:title];
-    NSTextField* subtitle = [self labelWithText:@"修改后立即生效并自动保存；所有数据只留在本机；只有“预热语音包”会在点击时联网。"
+    NSTextField* subtitle = [self labelWithText:@"修改后立即生效并自动保存；所有数据只留在本机；局域网网关仅在启用后访问，“预热语音包”需点击确认。"
                                           frame:NSMakeRect(24, 620, 1000, 22)
                                            font:[NSFont systemFontOfSize:13]
                                           color:YWDDim()];
@@ -675,9 +714,86 @@ struct LessonRef {
     [page addSubview:scroll];
 
     const CGFloat docW = 1016;
-    const CGFloat docH = 800;
+    const CGFloat docH = 1010;
     NSView* doc = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, docW, docH)];
     scroll.documentView = doc;
+
+    // 局域网语音（可选）
+    NSView* gatewayCard = [self cardWithFrame:NSMakeRect(0, 800, docW, 190)];
+    [doc addSubview:gatewayCard];
+    [gatewayCard addSubview:[self labelWithText:@"本地（局域网内部）语音服务"
+                                         frame:NSMakeRect(20, 158, 420, 24)
+                                          font:[NSFont systemFontOfSize:18 weight:NSFontWeightBold]
+                                         color:YWDAccent()]];
+
+    self.settingsGatewayEnabledCheckbox =
+        [NSButton checkboxWithTitle:@"启用局域网 TTS 网关（优先于 EdgeTTS / 本机音色，连不上时自动回退）"
+                             target:self
+                             action:@selector(settingsControlChanged:)];
+    self.settingsGatewayEnabledCheckbox.state =
+        (_settings.lanTtsEnabled ? NSControlStateValueOn : NSControlStateValueOff);
+    self.settingsGatewayEnabledCheckbox.frame = NSMakeRect(20, 128, 900, 22);
+    [gatewayCard addSubview:self.settingsGatewayEnabledCheckbox];
+
+    [gatewayCard addSubview:[self labelWithText:@"地址"
+                                         frame:NSMakeRect(20, 96, 40, 22)
+                                          font:[NSFont systemFontOfSize:14]
+                                         color:YWDText()]];
+    self.settingsGatewayURLField = [[NSTextField alloc] initWithFrame:NSMakeRect(70, 92, 290, 26)];
+    self.settingsGatewayURLField.placeholderString = @"http://192.168.50.249:8080";
+    self.settingsGatewayURLField.font = [NSFont systemFontOfSize:13];
+    self.settingsGatewayURLField.delegate = self;
+    self.settingsGatewayURLField.target = self;
+    self.settingsGatewayURLField.action = @selector(settingsControlChanged:);
+    [gatewayCard addSubview:self.settingsGatewayURLField];
+
+    self.settingsGatewayProbeButton = [self buttonWithTitle:@"检测服务"
+                                                      frame:NSMakeRect(370, 88, 100, 32)
+                                                     action:@selector(probeGateway)];
+    [gatewayCard addSubview:self.settingsGatewayProbeButton];
+
+    self.settingsGatewayPreviewButton = [self buttonWithTitle:@"试听语音"
+                                                       frame:NSMakeRect(480, 88, 100, 32)
+                                                      action:@selector(previewGatewayVoice)];
+    [gatewayCard addSubview:self.settingsGatewayPreviewButton];
+
+    [gatewayCard addSubview:[self labelWithText:@"音色"
+                                         frame:NSMakeRect(596, 96, 40, 22)
+                                          font:[NSFont systemFontOfSize:14]
+                                         color:YWDText()]];
+    self.settingsGatewayVoicePopup =
+        [[NSPopUpButton alloc] initWithFrame:NSMakeRect(640, 90, 180, 30) pullsDown:NO];
+    self.settingsGatewayVoicePopup.font = [NSFont systemFontOfSize:13];
+    for (NSString* voice in YWDGatewayVoiceIDs()) {
+        NSString* title = [NSString stringWithFormat:@"%@（%@）",
+                                     YWDGatewayVoiceDisplayName(voice), voice];
+        NSMenuItem* item = [[NSMenuItem alloc] initWithTitle:title
+                                                      action:nil
+                                               keyEquivalent:@""];
+        item.representedObject = voice;
+        [self.settingsGatewayVoicePopup.menu addItem:item];
+    }
+    self.settingsGatewayVoicePopup.target = self;
+    self.settingsGatewayVoicePopup.action = @selector(settingsControlChanged:);
+    [gatewayCard addSubview:self.settingsGatewayVoicePopup];
+
+    self.settingsGatewayPrewarmButton = [self buttonWithTitle:@"预热局域网语音包"
+                                                        frame:NSMakeRect(830, 88, 166, 32)
+                                                       action:@selector(prewarmGatewayVoicePack)];
+    [gatewayCard addSubview:self.settingsGatewayPrewarmButton];
+
+    self.settingsGatewayStatus = [self labelWithText:@""
+                                               frame:NSMakeRect(20, 52, 976, 30)
+                                                font:[NSFont systemFontOfSize:12]
+                                               color:YWDDim()];
+    self.settingsGatewayStatus.lineBreakMode = NSLineBreakByTruncatingTail;
+    [gatewayCard addSubview:self.settingsGatewayStatus];
+
+    [gatewayCard addSubview:[self labelWithText:
+        @"网关音频按当前语速合成（音高对网关不生效）；启用后未缓存的词条会在局域网内实时请求，失败自动回退本地。"
+                                              frame:NSMakeRect(20, 16, 976, 20)
+                                               font:[NSFont systemFontOfSize:12]
+                                              color:YWDDim()]];
 
     // 语音
     NSView* voiceCard = [self cardWithFrame:NSMakeRect(0, 490, docW, 310)];
@@ -693,8 +809,8 @@ struct LessonRef {
                                        action:@selector(previewVoice)];
     [voiceCard addSubview:preview];
 
-    self.settingsPrewarmButton = [self buttonWithTitle:@"预热语音包"
-                                                 frame:NSMakeRect(650, 266, 160, 32)
+    self.settingsPrewarmButton = [self buttonWithTitle:@"预热 EdgeTTS 语音包"
+                                                 frame:NSMakeRect(636, 266, 174, 32)
                                                 action:@selector(prewarmVoicePack)];
     [voiceCard addSubview:self.settingsPrewarmButton];
 
@@ -965,9 +1081,14 @@ struct LessonRef {
     }
     [self.tts playFile:path error:nil];
     if (self.settingsPreviewStatus) {
+        NSString* gatewayPath = [self.tts gatewayCachedPathForWord:@"奇观"];
+        BOOL usedGateway = gatewayPath && [path isEqualToString:gatewayPath];
+        NSString* voiceLabel = usedGateway
+            ? [@"局域网·" stringByAppendingString:YWDGatewayVoiceDisplayName(_settings.lanTtsVoice)]
+            : YWDVoiceProfileDisplayName(_settings.voiceProfile);
         self.settingsPreviewStatus.stringValue =
             [NSString stringWithFormat:@"正在试听“奇观” · %@ · 语速 %ld · 音高 %ld",
-                                       YWDVoiceProfileDisplayName(_settings.voiceProfile),
+                                       voiceLabel,
                                        (long)_settings.speechRate,
                                        (long)_settings.pitchBase];
     }
@@ -987,8 +1108,33 @@ struct LessonRef {
     return @"xiaoyi";
 }
 
+- (void)selectGatewayVoice:(NSString*)voice {
+    if (!self.settingsGatewayVoicePopup) return;
+    voice = YWDNormalizedGatewayVoice(voice);
+    NSMenuItem* match = nil;
+    for (NSMenuItem* item in self.settingsGatewayVoicePopup.menu.itemArray) {
+        if ([item.representedObject isEqual:voice]) {
+            match = item;
+            break;
+        }
+    }
+    if (!match) {
+        // A voice registered on the gateway but not in the static list.
+        match = [[NSMenuItem alloc] initWithTitle:
+                     [NSString stringWithFormat:@"%@（%@）",
+                                               YWDGatewayVoiceDisplayName(voice), voice]
+                                          action:nil
+                                   keyEquivalent:@""];
+        match.representedObject = voice;
+        [self.settingsGatewayVoicePopup.menu addItem:match];
+    }
+    [self.settingsGatewayVoicePopup selectItem:match];
+}
+
 - (void)controlTextDidEndEditing:(NSNotification*)notification {
-    if (notification.object == self.settingsProxyField) {
+    if (notification.object == self.settingsProxyField ||
+        notification.object == self.settingsGatewayURLField) {
+        [self collectSettingsFromControls];
         [self persistAndApplySettings];
     }
 }
@@ -1032,18 +1178,92 @@ struct LessonRef {
                         pitch:_settings.pitchBase];
 }
 
+- (void)countGatewayPrewarmedWords:(NSInteger*)have
+                             total:(NSInteger*)total
+                              voice:(NSString*)voice
+                               rate:(NSInteger)rate
+                              pitch:(NSInteger)pitch {
+    NSInteger cached = 0;
+    NSInteger count = 0;
+    NSString* dir = YWDEnsureSubdirectory(@"tts");
+    NSFileManager* fm = [NSFileManager defaultManager];
+    NSMutableSet<NSString*>* seen = [NSMutableSet set];
+    for (const auto& unit : _book.units) {
+        for (const auto& section : unit.sections) {
+            for (const auto& word : section.words) {
+                NSString* text = [NSString stringWithUTF8String:word.c_str()];
+                if (text.length == 0 || [seen containsObject:text]) continue;
+                [seen addObject:text];
+                ++count;
+                NSString* key = [TtsService gatewayCacheKeyForWord:text
+                                                             voice:voice
+                                                              rate:rate
+                                                             pitch:pitch];
+                NSString* path = [dir stringByAppendingPathComponent:
+                                          [key stringByAppendingString:@".wav"]];
+                if ([fm fileExistsAtPath:path]) ++cached;
+            }
+        }
+    }
+    if (have) *have = cached;
+    if (total) *total = count;
+}
+
 - (void)refreshPrewarmStatus {
     if (!self.settingsPreviewStatus) return;
+    if (self.settingsPrewarmButton) self.settingsPrewarmButton.enabled = !self.prewarmRunning;
+    if (self.settingsGatewayPrewarmButton) {
+        self.settingsGatewayPrewarmButton.enabled = !self.gatewayPrewarmRunning;
+    }
     if (self.prewarmRunning) {
-        if (self.settingsPrewarmButton) self.settingsPrewarmButton.enabled = NO;
         if (self.settingsPreviewStatus.stringValue.length == 0) {
-            self.settingsPreviewStatus.stringValue = @"语音包正在预热中…（可继续使用其他页面）";
+            self.settingsPreviewStatus.stringValue = @"EdgeTTS 语音包正在预热中…（可继续使用其他页面）";
         }
         return;
     }
-    if (self.settingsPrewarmButton) self.settingsPrewarmButton.enabled = YES;
+
     NSInteger have = 0;
     NSInteger total = 0;
+    if (_settings.lanTtsEnabled || self.gatewayPrewarmRunning) {
+        [self countGatewayPrewarmedWords:&have
+                                   total:&total
+                                    voice:_settings.lanTtsVoice
+                                     rate:_settings.speechRate
+                                    pitch:_settings.pitchBase];
+        NSString* voice = YWDGatewayVoiceDisplayName(_settings.lanTtsVoice);
+        if (self.gatewayPrewarmRunning) {
+            self.settingsPreviewStatus.stringValue =
+                [NSString stringWithFormat:@"局域网语音包正在预热 %ld/%ld · %@（可继续使用其他页面）",
+                                           (long)self.gatewayPrewarmDone, (long)self.gatewayPrewarmTotal,
+                                           voice];
+            if (self.settingsGatewayStatus) {
+                self.settingsGatewayStatus.stringValue = self.settingsPreviewStatus.stringValue;
+            }
+            return;
+        }
+        if (total > 0 && have >= total) {
+            self.settingsPreviewStatus.stringValue =
+                [NSString stringWithFormat:@"局域网语音包已缓存 %ld/%ld · %@ · 听写时可离线播放。",
+                                           (long)have, (long)total, voice];
+        } else if (have > 0) {
+            self.settingsPreviewStatus.stringValue =
+                [NSString stringWithFormat:@"局域网语音已缓存 %ld/%ld · %@ · 点击“预热局域网语音包”补齐。",
+                                           (long)have, (long)total, voice];
+        } else {
+            self.settingsPreviewStatus.stringValue =
+                [NSString stringWithFormat:@"局域网语音尚未缓存 · 当前 %@ · 未命中时会实时请求网关。",
+                                           voice];
+        }
+        if (self.settingsGatewayStatus) {
+            self.settingsGatewayStatus.stringValue = self.settingsPreviewStatus.stringValue;
+        }
+        return;
+    }
+
+    if (self.settingsGatewayStatus) {
+        self.settingsGatewayStatus.stringValue =
+            @"局域网网关未启用；勾选上方开关后，听写会优先尝试该服务。";
+    }
     [self countPrewarmedWords:&have total:&total];
     NSString* profile = YWDVoiceProfileDisplayName(_settings.voiceProfile);
     NSString* disabled = _settings.edgeTtsCacheEnabled ? @"" : @"（当前已关闭预生成语音包）";
@@ -1053,11 +1273,11 @@ struct LessonRef {
                                        (long)have, (long)total, profile, disabled];
     } else if (have > 0) {
         self.settingsPreviewStatus.stringValue =
-            [NSString stringWithFormat:@"已预热 %ld/%ld · %@ · 点击“预热语音包”补齐剩余词条（需联网）。%@",
+            [NSString stringWithFormat:@"已预热 %ld/%ld · %@ · 点击“预热 EdgeTTS 语音包”补齐剩余词条（需联网）。%@",
                                        (long)have, (long)total, profile, disabled];
     } else {
         self.settingsPreviewStatus.stringValue =
-            [NSString stringWithFormat:@"尚未预热 · 当前音色 %@ · 点击“预热语音包”联网下载全部词条。%@",
+            [NSString stringWithFormat:@"尚未预热 · 当前音色 %@ · 点击“预热 EdgeTTS 语音包”联网下载全部词条。%@",
                                        profile, disabled];
     }
 }
@@ -1354,6 +1574,224 @@ struct LessonRef {
     self.prewarmProfile = nil;
 }
 
+#pragma mark - LAN gateway
+
+- (void)previewGatewayVoice {
+    [self collectSettingsFromControls];
+    [self persistAndApplySettings];
+    if (!_settings.voiceEnabled) {
+        if (self.settingsGatewayStatus) {
+            self.settingsGatewayStatus.stringValue =
+                @"语音已关闭：请先在“音频”中勾选“语音”。";
+        }
+        return;
+    }
+    NSString* base = _settings.lanTtsBaseURL ?: @"";
+    if (base.length == 0) {
+        [self showInfoAlert:@"缺少网关地址"
+                    message:@"请先在“地址”中填写 tts-gateway 的地址，例如 http://192.168.50.249:8080。"];
+        return;
+    }
+
+    NSString* voice = YWDNormalizedGatewayVoice(_settings.lanTtsVoice);
+    if (self.settingsGatewayStatus) {
+        self.settingsGatewayStatus.stringValue = [NSString stringWithFormat:
+            @"正在生成试听「奇观」· %@ …", YWDGatewayVoiceDisplayName(voice)];
+    }
+
+    // Dedicated service so the preview works even when the gateway is not the
+    // enabled dictation source. Playback still goes through self.tts so the
+    // user's volume/mute settings apply.
+    TtsService* preview = [[TtsService alloc] initWithDirectory:YWDEnsureSubdirectory(@"tts")];
+    preview.gatewayEnabled = YES;
+    preview.gatewayBaseURL = base;
+    preview.gatewayVoice = voice;
+    preview.speechRate = _settings.speechRate;
+    preview.pitchBase = _settings.pitchBase;
+
+    __weak MainViewController* weakSelf = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSError* error = nil;
+        BOOL ok = [preview fetchGatewayWord:@"奇观" force:NO error:&error];
+        NSString* path = ok ? [preview gatewayCachedPathForWord:@"奇观"] : nil;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            MainViewController* s = weakSelf;
+            if (!s) return;
+            if (!ok || path.length == 0) {
+                if (s.settingsGatewayStatus) {
+                    s.settingsGatewayStatus.stringValue = [NSString stringWithFormat:
+                        @"试听失败：%@",
+                        error.localizedDescription ?: @"局域网语音服务不可用"];
+                }
+                return;
+            }
+            [s.tts stop];
+            [s.tts playFile:path error:nil];
+            if (s.settingsGatewayStatus) {
+                s.settingsGatewayStatus.stringValue = [NSString stringWithFormat:
+                    @"正在试听「奇观」· 本地语音服务 · %@ · 语速 %ld（音高不生效）",
+                    YWDGatewayVoiceDisplayName(voice), (long)s->_settings.speechRate];
+            }
+        });
+    });
+}
+
+- (void)probeGateway {
+    [self collectSettingsFromControls];
+    [self persistAndApplySettings];
+    if (self.settingsGatewayStatus) {
+        self.settingsGatewayStatus.stringValue = @"正在检测局域网语音服务…";
+    }
+    TtsService* probe = [[TtsService alloc] initWithDirectory:YWDEnsureSubdirectory(@"tts")];
+    probe.gatewayBaseURL = _settings.lanTtsBaseURL;
+    __weak MainViewController* weakSelf = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSString* summary = nil;
+        NSError* error = nil;
+        BOOL ok = [probe probeGatewayWithSummary:&summary error:&error];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            MainViewController* s = weakSelf;
+            if (!s || !s.settingsGatewayStatus) return;
+            s.settingsGatewayStatus.stringValue = ok
+                ? [NSString stringWithFormat:@"检测成功：%@", summary ?: @"服务可用"]
+                : [NSString stringWithFormat:@"检测失败：%@",
+                                             error.localizedDescription ?: @"未知错误"];
+        });
+    });
+}
+
+- (void)prewarmGatewayVoicePack {
+    if (self.gatewayPrewarmRunning) {
+        if (self.settingsGatewayStatus) {
+            self.settingsGatewayStatus.stringValue = @"局域网语音包正在预热，请稍候…";
+        }
+        return;
+    }
+    [self collectSettingsFromControls];
+    [self persistAndApplySettings];
+
+    if (!_settings.lanTtsEnabled) {
+        [self showInfoAlert:@"局域网语音未启用"
+                    message:@"请先勾选“启用局域网 TTS 网关”，再预热。未启用时听写不会访问该服务。"];
+        return;
+    }
+    NSString* base = _settings.lanTtsBaseURL ?: @"";
+    if (base.length == 0) {
+        [self showInfoAlert:@"缺少网关地址"
+                    message:@"请在“地址”中填写 tts-gateway 的地址，例如 http://192.168.50.249:8080。"];
+        return;
+    }
+
+    NSString* voice = YWDNormalizedGatewayVoice(_settings.lanTtsVoice);
+    NSInteger have = 0;
+    NSInteger total = 0;
+    [self countGatewayPrewarmedWords:&have
+                               total:&total
+                                voice:voice
+                                 rate:_settings.speechRate
+                                pitch:_settings.pitchBase];
+    if (total > 0 && have >= total) {
+        if (self.settingsGatewayStatus) {
+            self.settingsGatewayStatus.stringValue =
+                [NSString stringWithFormat:@"局域网语音包已全部缓存（%ld/%ld），无需重复下载。",
+                                           (long)have, (long)total];
+        }
+        return;
+    }
+
+    NSAlert* alert = [[NSAlert alloc] init];
+    alert.messageText = @"预热局域网语音包";
+    alert.informativeText = [NSString stringWithFormat:
+        @"将通过局域网网关为 %ld 个词条生成“%@”（%@）语音，已缓存的 %ld 个会自动跳过。\n\n"
+        @"· 只在与局域网网关之间传输，不经过外网。\n"
+        @"· 缓存键按当前语速 %ld / 音高 %ld 生成；网关不支持音高。\n"
+        @"· 网关地址：%@\n\n继续吗？",
+        (long)total, YWDGatewayVoiceDisplayName(voice), voice, (long)have,
+        (long)_settings.speechRate, (long)_settings.pitchBase, base];
+    [alert addButtonWithTitle:@"开始预热"];
+    [alert addButtonWithTitle:@"取消"];
+    if ([alert runModal] != NSAlertFirstButtonReturn) return;
+
+    NSMutableArray<NSString*>* words = [NSMutableArray array];
+    NSMutableSet<NSString*>* seen = [NSMutableSet set];
+    for (const auto& unit : _book.units) {
+        for (const auto& section : unit.sections) {
+            for (const auto& word : section.words) {
+                NSString* text = [NSString stringWithUTF8String:word.c_str()];
+                if (text.length == 0 || [seen containsObject:text]) continue;
+                [seen addObject:text];
+                [words addObject:text];
+            }
+        }
+    }
+    if (words.count == 0) {
+        [self showInfoAlert:@"没有可预热的词条" message:@"词语表为空，无法预热。"];
+        return;
+    }
+
+    TtsService* gateway = [[TtsService alloc] initWithDirectory:YWDEnsureSubdirectory(@"tts")];
+    gateway.gatewayEnabled = YES;
+    gateway.gatewayBaseURL = base;
+    gateway.gatewayVoice = voice;
+    gateway.speechRate = _settings.speechRate;
+    gateway.pitchBase = _settings.pitchBase;
+
+    self.gatewayPrewarmRunning = YES;
+    self.gatewayPrewarmDone = 0;
+    self.gatewayPrewarmTotal = (NSInteger)words.count;
+    self.gatewayPrewarmFailed = 0;
+    if (self.settingsGatewayPrewarmButton) self.settingsGatewayPrewarmButton.enabled = NO;
+    if (self.settingsGatewayStatus) {
+        self.settingsGatewayStatus.stringValue =
+            [NSString stringWithFormat:@"局域网语音包正在预热 0/%ld …（可继续使用其他页面）",
+                                       (long)words.count];
+    }
+
+    __weak MainViewController* weakSelf = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSInteger done = 0;
+        NSInteger failed = 0;
+        for (NSUInteger i = 0; i < words.count; ++i) {
+            NSError* error = nil;
+            if ([gateway fetchGatewayWord:words[i] force:NO error:&error]) {
+                ++done;
+            } else {
+                ++failed;
+            }
+            NSInteger completed = (NSInteger)i + 1;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                MainViewController* s = weakSelf;
+                if (!s) return;
+                s.gatewayPrewarmDone = completed;
+                s.gatewayPrewarmFailed = failed;
+                if (s.gatewayPrewarmRunning && s.settingsGatewayStatus) {
+                    s.settingsGatewayStatus.stringValue = [NSString stringWithFormat:
+                        @"局域网语音包预热 %ld/%ld（失败 %ld）…（可继续使用其他页面）",
+                        (long)completed, (long)words.count, (long)failed];
+                }
+            });
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            MainViewController* s = weakSelf;
+            if (!s) return;
+            s.gatewayPrewarmRunning = NO;
+            s.gatewayPrewarmDone = done;
+            s.gatewayPrewarmFailed = failed;
+            [s refreshPrewarmStatus];
+            if (s.settingsGatewayStatus) {
+                if (failed > 0) {
+                    s.settingsGatewayStatus.stringValue = [NSString stringWithFormat:
+                        @"局域网预热结束：新增 %ld，失败 %ld。请用“检测服务”确认网关在线或更新地址。",
+                        (long)done, (long)failed];
+                } else {
+                    s.settingsGatewayStatus.stringValue = [NSString stringWithFormat:
+                        @"局域网预热完成：新增 %ld 个词条。", (long)done];
+                }
+            }
+        });
+    });
+}
+
 - (BOOL)confirmDestructiveAction:(NSString*)title message:(NSString*)message {
     NSAlert* alert = [[NSAlert alloc] init];
     alert.messageText = title;
@@ -1392,7 +1830,7 @@ struct LessonRef {
 
 - (void)cleanTtsCache {
     if (![self confirmDestructiveAction:@"清理语音缓存"
-                                message:@"将删除已生成的 WAV 语音，下次听写会重新生成。若使用 EdgeTTS 预生成缓存，清理后需重新预生成才能离线使用。"]) {
+                                message:@"将删除已生成的 WAV 语音，下次听写会重新生成。若使用 EdgeTTS 或局域网网关预生成缓存，清理后需重新预热才能离线使用。"]) {
         return;
     }
     NSString* dir = YWDEnsureSubdirectory(@"tts");
@@ -1709,8 +2147,19 @@ struct LessonRef {
     TtsService* tts = self.tts;
     __weak MainViewController* weakSelf = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        const NSUInteger total = words.size();
+        NSUInteger index = 0;
         for (const auto& word : words) {
             [tts prepareWord:S(word) error:nil];
+            ++index;
+            const NSUInteger shown = index;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                MainViewController* s = weakSelf;
+                if (!s || s->_dictationPage != s.currentPage) return;
+                s.dictationStatusLabel.stringValue =
+                    [NSString stringWithFormat:@"正在准备语音 %lu/%lu…",
+                                               (unsigned long)shown, (unsigned long)total];
+            });
         }
         dispatch_async(dispatch_get_main_queue(), ^{
             [weakSelf startDictation];
@@ -1851,7 +2300,7 @@ struct LessonRef {
                                        color:YWDText()];
     [page addSubview:title];
 
-    NSTextField* hint = [self labelWithText:@"请把听写纸放在光线均匀处，正上方拍摄；也可以导入照片。"
+    NSTextField* hint = [self labelWithText:@"请把听写纸放平，手机竖直、正上方拍摄；让纸张四角都入镜，避免透视变形。"
                                       frame:NSMakeRect(24, 625, 1000, 22)
                                        font:[NSFont systemFontOfSize:14]
                                       color:YWDDim()];
@@ -1880,6 +2329,10 @@ struct LessonRef {
                                             frame:NSMakeRect(650, 582, 100, 34)
                                            action:@selector(deletePhoto)];
     [page addSubview:deletePhoto];
+    NSButton* rotatePhoto = [self buttonWithTitle:@"旋转照片"
+                                            frame:NSMakeRect(758, 582, 100, 34)
+                                           action:@selector(rotatePhoto)];
+    [page addSubview:rotatePhoto];
 
     self.photoStatusLabel = [self labelWithText:@"尚未选择图片"
                                           frame:NSMakeRect(24, 552, 1000, 22)
@@ -1965,13 +2418,77 @@ struct LessonRef {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSError* error = nil;
         BOOL ok = [cameras captureWithDeviceIndex:index toPath:path error:&error];
+        NSInteger turns = 0;
+        NSString* orientationNote = nil;
+        if (ok) {
+            NSError* normalizeError = nil;
+            if ([PhotoService normalizeOrientationAtPath:path
+                                            appliedTurns:&turns
+                                                   error:&normalizeError]) {
+                if (turns % 4 != 0) {
+                    orientationNote = [NSString stringWithFormat:
+                        @"已自动纠正照片方向（旋转 %ld°）", (long)(turns * 90)];
+                }
+            } else {
+                NSLog(@"photo orientation normalize failed: %@",
+                      normalizeError.localizedDescription);
+            }
+        }
         dispatch_async(dispatch_get_main_queue(), ^{
             MainViewController* s = weakSelf;
             if (!s) return;
             if (ok) {
                 [s loadPhotoAtPath:path];
+                if (orientationNote.length > 0) {
+                    s.photoStatusLabel.stringValue =
+                        [NSString stringWithFormat:@"照片已加载 · %@ · 点击“开始分析”",
+                                                   orientationNote];
+                }
             } else {
                 [s alert:@"拍照失败" message:error.localizedDescription ?: @"请检查摄像头权限或改用导入图片"];
+            }
+        });
+    });
+}
+
+- (void)rotatePhoto {
+    if (_currentImagePath.length == 0) {
+        [self alert:@"还没有图片" message:@"请先拍照或导入图片，再旋转。"];
+        return;
+    }
+    NSString* photosDir = YWDEnsureSubdirectory(@"photos");
+    NSString* prefix = [photosDir stringByAppendingString:@"/"];
+    NSString* path = _currentImagePath;
+    NSFileManager* fm = [NSFileManager defaultManager];
+
+    // Never modify an imported original; work on a copy in the app folder.
+    if (![path hasPrefix:prefix]) {
+        NSString* copy = [photosDir stringByAppendingPathComponent:
+            [NSString stringWithFormat:@"capture-rotate-%@.jpg", NSUUID.UUID.UUIDString]];
+        NSError* copyError = nil;
+        if (![fm copyItemAtPath:path toPath:copy error:&copyError]) {
+            [self alert:@"无法旋转照片"
+                message:copyError.localizedDescription ?: @"请检查图片是否可读"];
+            return;
+        }
+        path = copy;
+        _currentImagePath = copy;
+    }
+
+    self.photoStatusLabel.stringValue = @"正在旋转照片…";
+    self.analyzeButton.enabled = NO;
+    __weak MainViewController* weakSelf = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSError* error = nil;
+        BOOL ok = [PhotoService rotateImageAtPath:path clockwiseTurns:1 error:&error];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            MainViewController* s = weakSelf;
+            if (!s) return;
+            if (ok) {
+                [s loadPhotoAtPath:path];
+                s.photoStatusLabel.stringValue = @"照片已旋转 90°；可继续旋转或点击“开始分析”";
+            } else {
+                [s alert:@"旋转失败" message:error.localizedDescription ?: @"请重试"];
             }
         });
     });

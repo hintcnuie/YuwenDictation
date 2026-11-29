@@ -26,6 +26,11 @@
     <true/>
     <key>NSCameraUsageDescription</key>
     <string>用于拍摄孩子的听写纸并在本机进行离线评分，照片不会上传。</string>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsLocalNetworking</key>
+        <true/>
+    </dict>
     <key>NSHumanReadableCopyright</key>
     <string>Private family project</string>
 </dict>

@@ -6,3 +6,6 @@ contact_links:
   - name: MVP-1 用户故事与任务分解
     url: https://github.com/hintcnuie/YuwenDictation/blob/main/docs/04-MVP1-用户故事与任务分解.md
     about: 第一个 MVP 的范围、故事、任务与验收标准
+  - name: MVP-2 规划
+    url: https://github.com/hintcnuie/YuwenDictation/blob/main/docs/11-MVP2规划.md
+    about: Epic → Story → Task 总览

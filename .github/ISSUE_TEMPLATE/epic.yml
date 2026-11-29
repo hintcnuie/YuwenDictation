@@ -1,0 +1,47 @@
+name: Epic（大目标）
+description: 一个可独立交付的主线目标，下挂多个 User Story
+title: "EPIC-2-XX "
+labels: ["type:epic"]
+body:
+  - type: textarea
+    id: background
+    attributes:
+      label: 背景 / 为什么做
+      description: 用户痛点、数据、诊断结论或上个 MVP 遗留问题
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: 目标
+      description: 一句话说明完成后用户能做什么
+    validations:
+      required: true
+  - type: textarea
+    id: success
+    attributes:
+      label: 成功标准
+      description: 可验证的指标/验收清单
+      placeholder: "- [ ] ..."
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: 范围
+      description: 包含什么；不包含什么
+    validations:
+      required: true
+  - type: textarea
+    id: stories
+    attributes:
+      label: Stories
+      description: 列出子 Story（创建后回填 #编号），也可用 GitHub 子 Issue 关联
+      placeholder: "- #123 US-2-XX ..."
+    validations:
+      required: false
+  - type: input
+    id: milestone
+    attributes:
+      label: Milestone
+      placeholder: "MVP-2 — 质量与跨平台"

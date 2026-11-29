@@ -18,6 +18,9 @@
 @property (nonatomic) BOOL edgeTtsCacheEnabled;
 @property (nonatomic, copy) NSString* voiceProfile;  // xiaoyi / yunxia / xiaoxiao
 @property (nonatomic, copy) NSString* ttsProxy;      // optional http(s) proxy for prewarm
+@property (nonatomic) BOOL lanTtsEnabled;            // use LAN tts-gateway, default NO
+@property (nonatomic, copy) NSString* lanTtsBaseURL; // default http://192.168.50.249:8080
+@property (nonatomic, copy) NSString* lanTtsVoice;   // gateway voice id, default girl_9y
 @property (nonatomic, copy) NSString* theme;
 
 - (void)clampToValidRange;
