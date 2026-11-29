@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "BriefingCode.h"
 #include "DateUtil.h"
 #include "Leitner.h"
 #include "MatchEngine.h"
@@ -112,16 +113,6 @@ static NSString* starsText(int stars) {
     NSMutableString* out = [NSMutableString string];
     for (int i = 0; i < 3; ++i) {
         [out appendString:(i < stars ? @"★" : @"☆")];
-    }
-    return out;
-}
-
-static std::string escapeCpp(const std::string& s) {
-    std::string out;
-    out.reserve(s.size() + 4);
-    for (char c : s) {
-        if (c == '\\' || c == '"') out.push_back('\\');
-        out.push_back(c);
     }
     return out;
 }
@@ -1564,19 +1555,7 @@ struct LessonRef {
                                      color:YWDDim()];
     [page addSubview:sub];
 
-    std::string code =
-        "#include <iostream>\n#include <string>\n#include <vector>\n\n"
-        "int main() {\n    std::vector<std::string> words = {\n";
-    for (std::size_t i = 0; i < _currentWords.size(); ++i) {
-        code += "        \"" + escapeCpp(_currentWords[i]) + "\"";
-        if (i + 1 < _currentWords.size()) code += ",";
-        code += "\n";
-    }
-    code +=
-        "    };\n"
-        "    std::cout << words.size() << \" words ready\\n\";\n"
-        "    return 0;\n"
-        "}\n";
+    std::string code = buildBriefingCode(_currentWords);
 
     NSScrollView* codeScroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(24, 170, kWindowW - 48, 420)];
     codeScroll.hasVerticalScroller = YES;

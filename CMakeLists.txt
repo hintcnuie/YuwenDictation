@@ -14,6 +14,7 @@ set(YWD_CORE_SOURCES
     src/core/ScoreRules.cpp
     src/core/Leitner.cpp
     src/core/DateUtil.cpp
+    src/core/BriefingCode.cpp
 )
 
 add_library(ywd_core STATIC ${YWD_CORE_SOURCES})
