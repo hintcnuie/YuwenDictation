@@ -339,8 +339,8 @@ struct LessonRef {
     self.statsLabel.alignment = NSTextAlignmentRight;
     [header addSubview:self.statsLabel];
 
-    NSButton* map = [self buttonWithTitle:@"地图"
-                                    frame:NSMakeRect(720, 16, 70, 32)
+    NSButton* map = [self buttonWithTitle:@"词汇表"
+                                    frame:NSMakeRect(712, 16, 78, 32)
                                    action:@selector(showMapAction)];
     [header addSubview:map];
     NSButton* errors = [self buttonWithTitle:@"错词本"
@@ -930,7 +930,7 @@ struct LessonRef {
     [scroll.contentView scrollToPoint:NSMakePoint(0, MAX(0, docH - scroll.contentView.bounds.size.height))];
     [scroll reflectScrolledClipView:scroll.contentView];
 
-    NSButton* back = [self buttonWithTitle:@"返回地图"
+    NSButton* back = [self buttonWithTitle:@"返回词汇表"
                                      frame:NSMakeRect(24, 24, 120, 40)
                                     action:@selector(showMapAction)];
     [page addSubview:back];
@@ -1588,16 +1588,10 @@ struct LessonRef {
                                    action:@selector(runTask)];
     run.bezelColor = YWDAccent();
     [page addSubview:run];
-    NSButton* back = [self buttonWithTitle:@"返回地图"
-                                     frame:NSMakeRect(396, 100, 120, 38)
+    NSButton* back = [self buttonWithTitle:@"返回词汇表"
+                                     frame:NSMakeRect(396, 100, 130, 38)
                                     action:@selector(showMapAction)];
     [page addSubview:back];
-
-    NSTextField* note = [self labelWithText:@"“运行”只是开始任务，不会编译上面的代码。"
-                                      frame:NSMakeRect(24, 62, 800, 20)
-                                       font:[NSFont systemFontOfSize:12]
-                                      color:YWDDim()];
-    [page addSubview:note];
 
     [self setPage:page];
     [self.audio playBGM];
@@ -1926,8 +1920,8 @@ struct LessonRef {
                                        frame:NSMakeRect(844, 96, 110, 40)
                                       action:@selector(manualRows)];
     [page addSubview:manual];
-    NSButton* back = [self buttonWithTitle:@"返回地图"
-                                     frame:NSMakeRect(966, 96, 110, 40)
+    NSButton* back = [self buttonWithTitle:@"返回词汇表"
+                                     frame:NSMakeRect(962, 96, 120, 40)
                                     action:@selector(showMapAction)];
     [page addSubview:back];
 
@@ -2326,7 +2320,7 @@ struct LessonRef {
                                        frame:NSMakeRect(288, 260, 120, 40)
                                       action:@selector(showErrorsAction)];
     [page addSubview:errors];
-    NSButton* map = [self buttonWithTitle:@"回地图"
+    NSButton* map = [self buttonWithTitle:@"回词汇表"
                                     frame:NSMakeRect(420, 260, 120, 40)
                                    action:@selector(showMapAction)];
     [page addSubview:map];
@@ -2448,7 +2442,7 @@ struct LessonRef {
                                       action:@selector(startReview)];
     review.bezelColor = YWDAccent();
     [page addSubview:review];
-    NSButton* back = [self buttonWithTitle:@"回地图"
+    NSButton* back = [self buttonWithTitle:@"回词汇表"
                                      frame:NSMakeRect(180, 92, 120, 40)
                                     action:@selector(showMapAction)];
     [page addSubview:back];
