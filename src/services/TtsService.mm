@@ -2,6 +2,8 @@
 
 #import <AVFoundation/AVFoundation.h>
 
+#import "VoiceProfiles.h"
+
 namespace {
 
 NSString* fnvKey(NSString* text) {
@@ -12,6 +14,14 @@ NSString* fnvKey(NSString* text) {
         h *= 1099511628211ULL;
     }
     return [NSString stringWithFormat:@"%016llx", h];
+}
+
+NSString* cacheKeyForVoice(NSString* word, NSString* voiceKey, NSInteger rate, NSInteger pitch) {
+    return fnvKey([NSString stringWithFormat:@"%@|%@|%ld|%ld",
+                                              word,
+                                              voiceKey,
+                                              (long)rate,
+                                              (long)pitch]);
 }
 
 NSError* ttsError(NSString* message) {
@@ -37,12 +47,26 @@ NSError* ttsError(NSString* message) {
         _pitchBase = 48;
         _volume = 1.0;
         _cacheEnabled = YES;
+        _voiceProfile = @"xiaoyi";
         [[NSFileManager defaultManager] createDirectoryAtPath:directory
                                   withIntermediateDirectories:YES
                                                    attributes:nil
                                                         error:nil];
     }
     return self;
+}
+
++ (NSString*)edgeCacheKeyForWord:(NSString*)word
+                         profile:(NSString*)profile
+                            rate:(NSInteger)rate
+                           pitch:(NSInteger)pitch {
+    return cacheKeyForVoice(word, YWDVoiceCacheKeyForProfile(profile), rate, pitch);
+}
+
++ (NSString*)localCacheKeyForWord:(NSString*)word
+                             rate:(NSInteger)rate
+                            pitch:(NSInteger)pitch {
+    return cacheKeyForVoice(word, @"TingtingLocal", rate, pitch);
 }
 
 - (nullable NSString*)prepareWord:(NSString*)word error:(NSError**)error {
@@ -53,15 +77,27 @@ NSError* ttsError(NSString* message) {
 
     const NSInteger rate = MAX(100, MIN(220, self.speechRate));
     const NSInteger pitch = MAX(30, MIN(80, self.pitchBase));
-    NSString* voiceKey = self.cacheEnabled ? @"Tingting" : @"TingtingLocal";
-    NSString* key = fnvKey([NSString stringWithFormat:@"%@|%@|%ld|%ld",
-                                                      word,
-                                                      voiceKey,
-                                                      (long)rate,
-                                                      (long)pitch]);
+    NSFileManager* fm = [NSFileManager defaultManager];
+
+    // Pre-generated EdgeTTS audio lives under a profile-specific key. Local
+    // `say` fallbacks always use TingtingLocal, so a cached local clip can
+    // never be mistaken for a downloaded EdgeTTS clip (and prewarm never
+    // skips a word just because it was once played with the system voice).
+    if (self.cacheEnabled) {
+        NSString* edgeKey = [TtsService edgeCacheKeyForWord:word
+                                                    profile:self.voiceProfile
+                                                       rate:rate
+                                                      pitch:pitch];
+        NSString* edgePath = [self.directory stringByAppendingPathComponent:
+                                                  [edgeKey stringByAppendingString:@".wav"]];
+        if ([fm fileExistsAtPath:edgePath]) {
+            return edgePath;
+        }
+    }
+
+    NSString* key = [TtsService localCacheKeyForWord:word rate:rate pitch:pitch];
     NSString* wavPath = [self.directory stringByAppendingPathComponent:
                                           [key stringByAppendingString:@".wav"]];
-    NSFileManager* fm = [NSFileManager defaultManager];
     if ([fm fileExistsAtPath:wavPath]) {
         return wavPath;
     }

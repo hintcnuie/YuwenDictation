@@ -16,6 +16,8 @@
 @property (nonatomic) BOOL musicEnabled;
 @property (nonatomic) BOOL focusMode;
 @property (nonatomic) BOOL edgeTtsCacheEnabled;
+@property (nonatomic, copy) NSString* voiceProfile;  // xiaoyi / yunxia / xiaoxiao
+@property (nonatomic, copy) NSString* ttsProxy;      // optional http(s) proxy for prewarm
 @property (nonatomic, copy) NSString* theme;
 
 - (void)clampToValidRange;

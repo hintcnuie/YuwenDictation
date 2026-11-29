@@ -277,6 +277,68 @@ void testHandwritingPipeline() {
     check(correct >= 2, "handwriting pipeline recognizes at least 2/3");
 }
 
+void testTtsCacheKeys() {
+    NSString* xiaoyi = [TtsService edgeCacheKeyForWord:@"奇观" profile:@"xiaoyi"
+                                                  rate:145 pitch:48];
+    NSString* yunxia = [TtsService edgeCacheKeyForWord:@"奇观" profile:@"yunxia"
+                                                  rate:145 pitch:48];
+    NSString* xiaoxiao = [TtsService edgeCacheKeyForWord:@"奇观" profile:@"xiaoxiao"
+                                                    rate:145 pitch:48];
+    NSString* local = [TtsService localCacheKeyForWord:@"奇观" rate:145 pitch:48];
+    check([xiaoyi isEqualToString:@"6b2c1822727c4886"],
+          "tts xiaoyi cache key matches pregen script");
+    check([yunxia isEqualToString:@"087fe8cbcb5f625b"],
+          "tts yunxia cache key matches pregen script");
+    check([xiaoxiao isEqualToString:@"2afc698cf4e60add"],
+          "tts xiaoxiao cache key matches pregen script");
+    check([local isEqualToString:@"e77b074ee0fb8068"],
+          "tts local fallback key is separate from Edge cache");
+    check(![xiaoyi isEqualToString:local], "tts Edge and local keys never collide");
+    check([[TtsService edgeCacheKeyForWord:@"奇观" profile:@"unknown"
+                                     rate:145 pitch:48] isEqualToString:xiaoyi],
+          "tts unknown profile falls back to xiaoyi key");
+}
+
+void testTtsCacheSelection() {
+    NSString* dir = YWDEnsureSubdirectory(@"selftest-tts-keys");
+    NSFileManager* fm = [NSFileManager defaultManager];
+    for (NSString* name in [fm contentsOfDirectoryAtPath:dir error:nil]) {
+        [fm removeItemAtPath:[dir stringByAppendingPathComponent:name] error:nil];
+    }
+
+    TtsService* tts = [[TtsService alloc] initWithDirectory:dir];
+    tts.speechRate = 145;
+    tts.pitchBase = 48;
+    tts.cacheEnabled = YES;
+    tts.voiceProfile = @"yunxia";
+
+    NSString* yunxiaKey = [TtsService edgeCacheKeyForWord:@"奇观" profile:@"yunxia"
+                                                     rate:145 pitch:48];
+    NSString* yunxiaPath = [dir stringByAppendingPathComponent:
+                                      [yunxiaKey stringByAppendingString:@".wav"]];
+    [[NSData data] writeToFile:yunxiaPath atomically:YES];
+
+    NSString* localKey = [TtsService localCacheKeyForWord:@"奇观" rate:145 pitch:48];
+    NSString* localPath = [dir stringByAppendingPathComponent:
+                                     [localKey stringByAppendingString:@".wav"]];
+    [[NSData data] writeToFile:localPath atomically:YES];
+
+    NSError* error = nil;
+    NSString* picked = [tts prepareWord:@"奇观" error:&error];
+    check([picked isEqualToString:yunxiaPath], "tts prefers prewarmed Edge clip");
+
+    tts.voiceProfile = @"xiaoyi";
+    picked = [tts prepareWord:@"奇观" error:&error];
+    check([picked isEqualToString:localPath],
+          "tts does not reuse another profile's Edge clip");
+
+    tts.voiceProfile = @"yunxia";
+    tts.cacheEnabled = NO;
+    picked = [tts prepareWord:@"奇观" error:&error];
+    check([picked isEqualToString:localPath],
+          "tts cache-off ignores prewarmed Edge clip");
+}
+
 void testSettings() {
     NSString* dir = YWDEnsureSubdirectory(@"selftest-settings");
     NSString* path = [dir stringByAppendingPathComponent:@"settings.json"];
@@ -290,6 +352,8 @@ void testSettings() {
     check(defaults.voiceEnabled && defaults.sfxEnabled && !defaults.musicEnabled,
           "settings default sound switches");
     check(defaults.edgeTtsCacheEnabled, "settings default edge cache on");
+    check([defaults.voiceProfile isEqualToString:@"xiaoyi"], "settings default voice profile");
+    check(defaults.ttsProxy.length == 0, "settings default proxy empty");
     check([defaults.theme isEqualToString:@"light-blue"], "settings default theme");
 
     defaults.speechRate = 999;
@@ -299,6 +363,8 @@ void testSettings() {
     defaults.voiceVolume = -1.0;
     defaults.sfxVolume = 2.0;
     defaults.focusMode = YES;
+    defaults.voiceProfile = @"unknown-profile";
+    defaults.ttsProxy = @"  127.0.0.1:9098  ";
     NSError* error = nil;
     check([store saveSettings:defaults error:&error], "settings save succeeds");
     AppSettings* loaded = [store loadSettings];
@@ -309,6 +375,17 @@ void testSettings() {
     check(loaded.voiceVolume == 0.0, "settings clamps voice volume");
     check(loaded.sfxVolume == 1.0, "settings clamps sfx volume");
     check(loaded.focusMode, "settings persists focus mode");
+    check([loaded.voiceProfile isEqualToString:@"xiaoyi"],
+          "settings normalizes unknown voice profile");
+    check([loaded.ttsProxy isEqualToString:@"127.0.0.1:9098"],
+          "settings trims proxy");
+
+    defaults.voiceProfile = @"yunxia";
+    defaults.ttsProxy = @"";
+    check([store saveSettings:defaults error:&error], "settings saves yunxia profile");
+    AppSettings* yunxia = [store loadSettings];
+    check([yunxia.voiceProfile isEqualToString:@"yunxia"],
+          "settings persists yunxia profile");
 
     [@"{not json" writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
     AppSettings* fallback = [store loadSettings];
@@ -431,6 +508,8 @@ int YWD_RunSelfTest(void) {
         testLeitner();
         testProgressStore();
         testTts();
+        testTtsCacheKeys();
+        testTtsCacheSelection();
         testCameras();
         testSettings();
         testPinyin();

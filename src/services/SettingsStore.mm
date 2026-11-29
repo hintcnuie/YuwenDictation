@@ -2,6 +2,8 @@
 
 #import <algorithm>
 
+#import "VoiceProfiles.h"
+
 @implementation AppSettings
 
 - (instancetype)init {
@@ -19,6 +21,8 @@
         _musicEnabled = NO;
         _focusMode = NO;
         _edgeTtsCacheEnabled = YES;
+        _voiceProfile = @"xiaoyi";
+        _ttsProxy = @"";
         _theme = @"light-blue";
     }
     return self;
@@ -32,6 +36,10 @@
     _voiceVolume = std::clamp(_voiceVolume, 0.0, 1.0);
     _sfxVolume = std::clamp(_sfxVolume, 0.0, 1.0);
     _bgmVolume = std::clamp(_bgmVolume, 0.0, 1.0);
+    _voiceProfile = YWDNormalizedVoiceProfile(_voiceProfile);
+    if (!_ttsProxy) _ttsProxy = @"";
+    _ttsProxy = [_ttsProxy stringByTrimmingCharactersInSet:
+                     [NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (_theme.length == 0) _theme = @"light-blue";
 }
 
@@ -94,6 +102,14 @@
     if (musicEnabled) settings.musicEnabled = musicEnabled.boolValue;
     if (focusMode) settings.focusMode = focusMode.boolValue;
     if (edgeTtsCacheEnabled) settings.edgeTtsCacheEnabled = edgeTtsCacheEnabled.boolValue;
+    NSString* voiceProfile = dict[@"voiceProfile"];
+    if ([voiceProfile isKindOfClass:[NSString class]] && voiceProfile.length > 0) {
+        settings.voiceProfile = voiceProfile;
+    }
+    NSString* ttsProxy = dict[@"ttsProxy"];
+    if ([ttsProxy isKindOfClass:[NSString class]]) {
+        settings.ttsProxy = ttsProxy;
+    }
     NSString* theme = dict[@"theme"];
     if ([theme isKindOfClass:[NSString class]] && theme.length > 0) {
         settings.theme = theme;
@@ -117,6 +133,8 @@
         @"musicEnabled": @(settings.musicEnabled),
         @"focusMode": @(settings.focusMode),
         @"edgeTtsCacheEnabled": @(settings.edgeTtsCacheEnabled),
+        @"voiceProfile": settings.voiceProfile ?: @"xiaoyi",
+        @"ttsProxy": settings.ttsProxy ?: @"",
         @"theme": settings.theme ?: @"light-blue",
     };
     NSData* data = [NSJSONSerialization dataWithJSONObject:dict

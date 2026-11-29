@@ -23,6 +23,7 @@
 #import "SettingsStore.h"
 #import "TtsService.h"
 #import "VisionOcrService.h"
+#import "VoiceProfiles.h"
 #import "WordBookLoader.h"
 
 static const CGFloat kWindowW = 1100;
@@ -140,7 +141,7 @@ struct LessonRef {
     int sectionIndex = 0;
 };
 
-@interface MainViewController () {
+@interface MainViewController () <NSTextFieldDelegate> {
     WordBook _book;
     GameProfile _profile;
     std::vector<LessonRef> _lessonRefs;
@@ -198,6 +199,16 @@ struct LessonRef {
 @property (nonatomic, strong) NSTextField* settingsBgmVolumeValue;
 @property (nonatomic, strong) NSTextField* settingsSfxVolumeValue;
 @property (nonatomic, strong) NSSegmentedControl* settingsRepeatsControl;
+@property (nonatomic, strong) NSSegmentedControl* settingsVoiceProfileControl;
+@property (nonatomic, strong) NSTextField* settingsProxyField;
+@property (nonatomic, strong) NSButton* settingsPrewarmButton;
+@property (nonatomic, strong) NSTask* prewarmTask;
+@property (nonatomic, copy) NSString* prewarmBuffer;
+@property (nonatomic, copy) NSString* prewarmLastError;
+@property (nonatomic, copy) NSString* prewarmProfile;
+@property (nonatomic) NSInteger prewarmKeyRate;
+@property (nonatomic) NSInteger prewarmKeyPitch;
+@property (nonatomic) BOOL prewarmRunning;
 @property (nonatomic, strong) NSButton* settingsVoiceCheckbox;
 @property (nonatomic, strong) NSButton* settingsSfxCheckbox;
 @property (nonatomic, strong) NSButton* settingsMusicCheckbox;
@@ -511,6 +522,7 @@ struct LessonRef {
     self.tts.pitchBase = _settings.pitchBase;
     self.tts.volume = _settings.voiceVolume;
     self.tts.cacheEnabled = _settings.edgeTtsCacheEnabled;
+    self.tts.voiceProfile = _settings.voiceProfile;
 
     const BOOL focus = _settings.focusMode;
     self.audio.musicEnabled = _settings.musicEnabled && !focus;
@@ -554,6 +566,13 @@ struct LessonRef {
     self.settingsBgmVolumeSlider.doubleValue = _settings.bgmVolume;
     self.settingsSfxVolumeSlider.doubleValue = _settings.sfxVolume;
     self.settingsRepeatsControl.selectedSegment = _settings.repeats - 1;
+    if (self.settingsVoiceProfileControl) {
+        self.settingsVoiceProfileControl.selectedSegment =
+            [self segmentForVoiceProfile:_settings.voiceProfile];
+    }
+    if (self.settingsProxyField) {
+        self.settingsProxyField.stringValue = _settings.ttsProxy ?: @"";
+    }
     self.settingsVoiceCheckbox.state =
         (_settings.voiceEnabled ? NSControlStateValueOn : NSControlStateValueOff);
     self.settingsSfxCheckbox.state =
@@ -564,6 +583,7 @@ struct LessonRef {
         (_settings.focusMode ? NSControlStateValueOn : NSControlStateValueOff);
     self.settingsEdgeCacheCheckbox.state =
         (_settings.edgeTtsCacheEnabled ? NSControlStateValueOn : NSControlStateValueOff);
+    [self refreshPrewarmStatus];
 }
 
 - (void)refreshSettingsLabels {
@@ -591,6 +611,14 @@ struct LessonRef {
     _settings.bgmVolume = self.settingsBgmVolumeSlider.doubleValue;
     _settings.sfxVolume = self.settingsSfxVolumeSlider.doubleValue;
     _settings.repeats = self.settingsRepeatsControl.selectedSegment + 1;
+    if (self.settingsVoiceProfileControl) {
+        _settings.voiceProfile =
+            [self voiceProfileForSegment:self.settingsVoiceProfileControl.selectedSegment];
+    }
+    if (self.settingsProxyField) {
+        _settings.ttsProxy = [self.settingsProxyField.stringValue
+            stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    }
     _settings.voiceEnabled = (self.settingsVoiceCheckbox.state == NSControlStateValueOn);
     _settings.sfxEnabled = (self.settingsSfxCheckbox.state == NSControlStateValueOn);
     _settings.musicEnabled = (self.settingsMusicCheckbox.state == NSControlStateValueOn);
@@ -643,7 +671,7 @@ struct LessonRef {
                                         font:[NSFont systemFontOfSize:24 weight:NSFontWeightBold]
                                        color:YWDText()];
     [page addSubview:title];
-    NSTextField* subtitle = [self labelWithText:@"修改后立即生效并自动保存；数值超出范围会自动限制；所有数据只留在本机。"
+    NSTextField* subtitle = [self labelWithText:@"修改后立即生效并自动保存；所有数据只留在本机；只有“预热语音包”会在点击时联网。"
                                           frame:NSMakeRect(24, 620, 1000, 22)
                                            font:[NSFont systemFontOfSize:13]
                                           color:YWDDim()];
@@ -656,29 +684,66 @@ struct LessonRef {
     [page addSubview:scroll];
 
     const CGFloat docW = 1016;
-    const CGFloat docH = 760;
+    const CGFloat docH = 800;
     NSView* doc = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, docW, docH)];
     scroll.documentView = doc;
 
     // 语音
-    NSView* voiceCard = [self cardWithFrame:NSMakeRect(0, 470, docW, 270)];
+    NSView* voiceCard = [self cardWithFrame:NSMakeRect(0, 490, docW, 310)];
     [doc addSubview:voiceCard];
     NSTextField* voiceTitle = [self labelWithText:@"语音"
-                                           frame:NSMakeRect(20, 232, 200, 24)
+                                           frame:NSMakeRect(20, 272, 200, 24)
                                             font:[NSFont systemFontOfSize:18 weight:NSFontWeightBold]
                                            color:YWDAccent()];
     [voiceCard addSubview:voiceTitle];
 
-    NSButton* preview = [self buttonWithTitle:@"试听本地语音"
-                                        frame:NSMakeRect(820, 226, 160, 32)
+    NSButton* preview = [self buttonWithTitle:@"试听语音"
+                                        frame:NSMakeRect(820, 266, 160, 32)
                                        action:@selector(previewVoice)];
     [voiceCard addSubview:preview];
 
-    self.settingsPreviewStatus = [self labelWithText:@"当前：Tingting 离线语音，试听词为“奇观”。"
-                                               frame:NSMakeRect(20, 204, 760, 20)
+    self.settingsPrewarmButton = [self buttonWithTitle:@"预热语音包"
+                                                 frame:NSMakeRect(650, 266, 160, 32)
+                                                action:@selector(prewarmVoicePack)];
+    [voiceCard addSubview:self.settingsPrewarmButton];
+
+    self.settingsPreviewStatus = [self labelWithText:@""
+                                               frame:NSMakeRect(20, 240, 980, 20)
                                                 font:[NSFont systemFontOfSize:12]
                                                color:YWDDim()];
     [voiceCard addSubview:self.settingsPreviewStatus];
+
+    [voiceCard addSubview:[self labelWithText:@"音色"
+                                       frame:NSMakeRect(20, 204, 100, 22)
+                                        font:[NSFont systemFontOfSize:14]
+                                       color:YWDText()]];
+    self.settingsVoiceProfileControl =
+        [[NSSegmentedControl alloc] initWithFrame:NSMakeRect(130, 200, 300, 28)];
+    self.settingsVoiceProfileControl.segmentCount = 3;
+    [self.settingsVoiceProfileControl setLabel:@"小艺·女童" forSegment:0];
+    [self.settingsVoiceProfileControl setLabel:@"云夏·男童" forSegment:1];
+    [self.settingsVoiceProfileControl setLabel:@"晓晓·温柔" forSegment:2];
+    for (NSInteger i = 0; i < 3; ++i) {
+        [self.settingsVoiceProfileControl setWidth:98 forSegment:i];
+    }
+    self.settingsVoiceProfileControl.trackingMode = NSSegmentSwitchTrackingSelectOne;
+    self.settingsVoiceProfileControl.selectedSegment =
+        [self segmentForVoiceProfile:_settings.voiceProfile];
+    self.settingsVoiceProfileControl.target = self;
+    self.settingsVoiceProfileControl.action = @selector(settingsControlChanged:);
+    [voiceCard addSubview:self.settingsVoiceProfileControl];
+
+    [voiceCard addSubview:[self labelWithText:@"代理"
+                                       frame:NSMakeRect(450, 204, 40, 22)
+                                        font:[NSFont systemFontOfSize:14]
+                                       color:YWDText()]];
+    self.settingsProxyField = [[NSTextField alloc] initWithFrame:NSMakeRect(494, 200, 280, 26)];
+    self.settingsProxyField.placeholderString = @"http://127.0.0.1:9098（可留空）";
+    self.settingsProxyField.font = [NSFont systemFontOfSize:13];
+    self.settingsProxyField.delegate = self;
+    self.settingsProxyField.target = self;
+    self.settingsProxyField.action = @selector(settingsControlChanged:);
+    [voiceCard addSubview:self.settingsProxyField];
 
     self.settingsRateSlider = [self settingsSliderWithFrame:NSMakeRect(130, 160, 300, 24)
                                                         min:100 max:220
@@ -756,7 +821,7 @@ struct LessonRef {
     }
 
     // 音频
-    NSView* audioCard = [self cardWithFrame:NSMakeRect(0, 308, docW, 150)];
+    NSView* audioCard = [self cardWithFrame:NSMakeRect(0, 328, docW, 150)];
     [doc addSubview:audioCard];
     [audioCard addSubview:[self labelWithText:@"音频"
                                         frame:NSMakeRect(20, 112, 200, 24)
@@ -809,7 +874,7 @@ struct LessonRef {
     [audioCard addSubview:self.settingsMusicCheckbox];
 
     // 体验
-    NSView* experienceCard = [self cardWithFrame:NSMakeRect(0, 186, docW, 110)];
+    NSView* experienceCard = [self cardWithFrame:NSMakeRect(0, 206, docW, 110)];
     [doc addSubview:experienceCard];
     [experienceCard addSubview:[self labelWithText:@"体验"
                                               frame:NSMakeRect(20, 72, 200, 24)
@@ -826,7 +891,7 @@ struct LessonRef {
                                              color:YWDDim()]];
 
     // 数据
-    NSView* dataCard = [self cardWithFrame:NSMakeRect(0, 14, docW, 160)];
+    NSView* dataCard = [self cardWithFrame:NSMakeRect(0, 34, docW, 160)];
     [doc addSubview:dataCard];
     [dataCard addSubview:[self labelWithText:@"数据"
                                         frame:NSMakeRect(20, 126, 200, 24)
@@ -865,7 +930,7 @@ struct LessonRef {
     [dataCard addSubview:self.settingsDataStatus];
 
     self.settingsEdgeCacheCheckbox =
-        [NSButton checkboxWithTitle:@"使用预生成语音缓存（EdgeTTS / 本地 WAV）"
+        [NSButton checkboxWithTitle:@"使用预生成 EdgeTTS 语音包（未预热时回退本机 Tingting）"
                              target:self
                              action:@selector(settingsControlChanged:)];
     self.settingsEdgeCacheCheckbox.frame = NSMakeRect(20, 18, 500, 22);
@@ -910,10 +975,392 @@ struct LessonRef {
     [self.tts playFile:path error:nil];
     if (self.settingsPreviewStatus) {
         self.settingsPreviewStatus.stringValue =
-            [NSString stringWithFormat:@"正在试听“奇观” · 语速 %ld · 音高 %ld",
+            [NSString stringWithFormat:@"正在试听“奇观” · %@ · 语速 %ld · 音高 %ld",
+                                       YWDVoiceProfileDisplayName(_settings.voiceProfile),
                                        (long)_settings.speechRate,
                                        (long)_settings.pitchBase];
     }
+}
+
+#pragma mark - Voice prewarm
+
+- (NSInteger)segmentForVoiceProfile:(NSString*)profile {
+    if ([profile isEqualToString:@"yunxia"]) return 1;
+    if ([profile isEqualToString:@"xiaoxiao"]) return 2;
+    return 0;
+}
+
+- (NSString*)voiceProfileForSegment:(NSInteger)segment {
+    if (segment == 1) return @"yunxia";
+    if (segment == 2) return @"xiaoxiao";
+    return @"xiaoyi";
+}
+
+- (void)controlTextDidEndEditing:(NSNotification*)notification {
+    if (notification.object == self.settingsProxyField) {
+        [self persistAndApplySettings];
+    }
+}
+
+- (void)countPrewarmedWords:(NSInteger*)have
+                     total:(NSInteger*)total
+                   profile:(NSString*)profile
+                      rate:(NSInteger)rate
+                     pitch:(NSInteger)pitch {
+    NSInteger cached = 0;
+    NSInteger count = 0;
+    NSString* dir = YWDEnsureSubdirectory(@"tts");
+    NSFileManager* fm = [NSFileManager defaultManager];
+    NSMutableSet<NSString*>* seen = [NSMutableSet set];
+    for (const auto& unit : _book.units) {
+        for (const auto& section : unit.sections) {
+            for (const auto& word : section.words) {
+                NSString* text = [NSString stringWithUTF8String:word.c_str()];
+                if (text.length == 0 || [seen containsObject:text]) continue;
+                [seen addObject:text];
+                ++count;
+                NSString* key = [TtsService edgeCacheKeyForWord:text
+                                                        profile:profile
+                                                           rate:rate
+                                                          pitch:pitch];
+                NSString* path = [dir stringByAppendingPathComponent:
+                                          [key stringByAppendingString:@".wav"]];
+                if ([fm fileExistsAtPath:path]) ++cached;
+            }
+        }
+    }
+    if (have) *have = cached;
+    if (total) *total = count;
+}
+
+- (void)countPrewarmedWords:(NSInteger*)have total:(NSInteger*)total {
+    [self countPrewarmedWords:have
+                        total:total
+                      profile:_settings.voiceProfile
+                         rate:_settings.speechRate
+                        pitch:_settings.pitchBase];
+}
+
+- (void)refreshPrewarmStatus {
+    if (!self.settingsPreviewStatus) return;
+    if (self.prewarmRunning) {
+        if (self.settingsPrewarmButton) self.settingsPrewarmButton.enabled = NO;
+        if (self.settingsPreviewStatus.stringValue.length == 0) {
+            self.settingsPreviewStatus.stringValue = @"语音包正在预热中…（可继续使用其他页面）";
+        }
+        return;
+    }
+    if (self.settingsPrewarmButton) self.settingsPrewarmButton.enabled = YES;
+    NSInteger have = 0;
+    NSInteger total = 0;
+    [self countPrewarmedWords:&have total:&total];
+    NSString* profile = YWDVoiceProfileDisplayName(_settings.voiceProfile);
+    NSString* disabled = _settings.edgeTtsCacheEnabled ? @"" : @"（当前已关闭预生成语音包）";
+    if (total > 0 && have >= total) {
+        self.settingsPreviewStatus.stringValue =
+            [NSString stringWithFormat:@"语音包已预热 %ld/%ld · %@ · 听写时完全离线。%@",
+                                       (long)have, (long)total, profile, disabled];
+    } else if (have > 0) {
+        self.settingsPreviewStatus.stringValue =
+            [NSString stringWithFormat:@"已预热 %ld/%ld · %@ · 点击“预热语音包”补齐剩余词条（需联网）。%@",
+                                       (long)have, (long)total, profile, disabled];
+    } else {
+        self.settingsPreviewStatus.stringValue =
+            [NSString stringWithFormat:@"尚未预热 · 当前音色 %@ · 点击“预热语音包”联网下载全部词条。%@",
+                                       profile, disabled];
+    }
+}
+
+- (NSString*)normalizedProxyURL {
+    NSString* raw = _settings.ttsProxy ?: @"";
+    raw = [raw stringByTrimmingCharactersInSet:
+                     [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (raw.length == 0) return @"";
+    if ([raw rangeOfString:@"://"].location == NSNotFound) {
+        raw = [@"http://" stringByAppendingString:raw];
+    }
+    NSString* lower = raw.lowercaseString;
+    if (![lower hasPrefix:@"http://"] && ![lower hasPrefix:@"https://"]) {
+        return nil;
+    }
+    return raw;
+}
+
+- (NSString*)prewarmPythonPath {
+    NSFileManager* fm = [NSFileManager defaultManager];
+    NSString* override = NSProcessInfo.processInfo.environment[@"YWD_EDGE_PYTHON"];
+    if (override.length > 0 && [fm isExecutableFileAtPath:override]) {
+        return override;
+    }
+    NSString* source = [NSString stringWithUTF8String:YWD_SOURCE_DIR];
+    NSMutableArray<NSString*>* candidates = [NSMutableArray array];
+    for (NSString* venv in @[@".venv-edge", @".venv"]) {
+        [candidates addObject:[[source stringByAppendingPathComponent:venv]
+            stringByAppendingPathComponent:@"bin/python3"]];
+        [candidates addObject:[[source stringByAppendingPathComponent:venv]
+            stringByAppendingPathComponent:@"bin/python"]];
+    }
+    NSString* home = NSHomeDirectory();
+    for (NSString* root in @[@"miniconda3", @"anaconda3", @".conda"]) {
+        [candidates addObject:[[[home stringByAppendingPathComponent:root]
+            stringByAppendingPathComponent:@"envs/YuwenDictation"]
+            stringByAppendingPathComponent:@"bin/python"]];
+    }
+    for (NSString* root in @[@"/opt/homebrew/Caskroom/miniconda/base",
+                             @"/usr/local/Caskroom/miniconda/base",
+                             @"/opt/miniconda3",
+                             @"/opt/anaconda3"]) {
+        [candidates addObject:[[root stringByAppendingPathComponent:@"envs/YuwenDictation"]
+            stringByAppendingPathComponent:@"bin/python"]];
+    }
+    [candidates addObjectsFromArray:@[@"/usr/local/bin/python3",
+                                      @"/opt/homebrew/bin/python3",
+                                      @"/usr/bin/python3"]];
+    for (NSString* path in candidates) {
+        if ([fm isExecutableFileAtPath:path]) return path;
+    }
+    return nil;
+}
+
+- (void)showInfoAlert:(NSString*)title message:(NSString*)message {
+    NSAlert* alert = [[NSAlert alloc] init];
+    alert.messageText = title;
+    alert.informativeText = message;
+    [alert addButtonWithTitle:@"知道了"];
+    [alert runModal];
+}
+
+- (void)prewarmVoicePack {
+    if (self.prewarmRunning) {
+        if (self.settingsPreviewStatus) {
+            self.settingsPreviewStatus.stringValue = @"语音包正在预热中，请稍候…";
+        }
+        return;
+    }
+    [self collectSettingsFromControls];
+    [self persistAndApplySettings];
+
+    if (!_settings.edgeTtsCacheEnabled) {
+        [self showInfoAlert:@"预生成语音包已关闭"
+                    message:@"请先在“数据”卡片勾选“使用预生成 EdgeTTS 语音包”，再预热；否则听写会直接使用本机 Tingting。"];
+        return;
+    }
+
+    NSString* profileName = YWDVoiceProfileDisplayName(_settings.voiceProfile);
+    NSString* voiceName = YWDEdgeVoiceNameForProfile(_settings.voiceProfile);
+    NSInteger have = 0;
+    NSInteger total = 0;
+    [self countPrewarmedWords:&have total:&total];
+    if (total > 0 && have >= total) {
+        if (self.settingsPreviewStatus) {
+            self.settingsPreviewStatus.stringValue =
+                [NSString stringWithFormat:@"语音包已全部预热（%ld/%ld），无需重复下载。",
+                                           (long)have, (long)total];
+        }
+        return;
+    }
+
+    NSString* proxy = [self normalizedProxyURL];
+    if (!proxy) {
+        [self showInfoAlert:@"代理格式不支持"
+                    message:@"目前只支持 http:// 或 https:// 代理，例如 http://127.0.0.1:9098。\n也可以清空代理，让脚本使用系统或环境变量中的代理设置。"];
+        return;
+    }
+
+    NSString* proxyText = proxy.length > 0 ? proxy : @"未设置（使用系统/环境代理）";
+    NSAlert* alert = [[NSAlert alloc] init];
+    alert.messageText = @"预热语音包（需要联网）";
+    alert.informativeText = [NSString stringWithFormat:
+        @"将为全部 %ld 个词条下载“%@”（%@）语音，已缓存的 %ld 个会自动跳过。\n\n"
+        @"· 只有点击此按钮时才会联网；听写过程中仍完全离线。\n"
+        @"· 缓存键按当前语速 %ld / 音高 %ld 生成；调整后需重新预热。\n"
+        @"· 代理：%@\n\n继续吗？",
+        (long)total, profileName, voiceName, (long)have,
+        (long)_settings.speechRate, (long)_settings.pitchBase, proxyText];
+    [alert addButtonWithTitle:@"开始预热"];
+    [alert addButtonWithTitle:@"取消"];
+    if ([alert runModal] != NSAlertFirstButtonReturn) return;
+
+    NSString* script = [YWDScriptsDirectory() stringByAppendingPathComponent:@"edge_tts_pregen.py"];
+    NSFileManager* fm = [NSFileManager defaultManager];
+    if (![fm fileExistsAtPath:script]) {
+        [self showInfoAlert:@"找不到预热脚本"
+                    message:[NSString stringWithFormat:@"缺少 %@。请重新构建应用，或确认 scripts 目录已复制到资源中。", script]];
+        return;
+    }
+    NSString* dataPath = [YWDDataDirectory() stringByAppendingPathComponent:@"小学语文词语表.json"];
+    if (![fm fileExistsAtPath:dataPath]) {
+        [self showInfoAlert:@"找不到词语表"
+                    message:[NSString stringWithFormat:@"缺少 %@，无法确定要预热的词条。", dataPath]];
+        return;
+    }
+    NSString* python = [self prewarmPythonPath];
+    if (!python) {
+        [self showInfoAlert:@"找不到 Python 环境"
+                    message:@"请在项目目录创建 .venv-edge 并安装依赖：\n\npython3 -m venv .venv-edge\n.venv-edge/bin/pip install edge-tts\n\n也可以设置环境变量 YWD_EDGE_PYTHON 指向可用的 Python。ffmpeg 需要安装并在 PATH 中。"];
+        return;
+    }
+
+    NSTask* task = [[NSTask alloc] init];
+    task.executableURL = [NSURL fileURLWithPath:python];
+    task.arguments = @[
+        script,
+        @"--data", dataPath,
+        @"--cache", YWDEnsureSubdirectory(@"tts"),
+        @"--profile", _settings.voiceProfile,
+        @"--key-rate", [NSString stringWithFormat:@"%ld", (long)_settings.speechRate],
+        @"--key-pitch", [NSString stringWithFormat:@"%ld", (long)_settings.pitchBase],
+    ];
+    if (proxy.length > 0) {
+        task.arguments = [task.arguments arrayByAddingObjectsFromArray:@[@"--proxy", proxy]];
+    }
+
+    NSMutableDictionary<NSString*, NSString*>* env =
+        [NSProcessInfo.processInfo.environment mutableCopy];
+    env[@"PYTHONUNBUFFERED"] = @"1";
+    if (proxy.length > 0) {
+        env[@"HTTP_PROXY"] = env[@"http_proxy"] = proxy;
+        env[@"HTTPS_PROXY"] = env[@"https_proxy"] = proxy;
+    }
+    NSMutableArray<NSString*>* pathParts =
+        [[(env[@"PATH"] ?: @"/usr/bin:/bin:/usr/sbin:/sbin")
+            componentsSeparatedByString:@":"] mutableCopy];
+    for (NSString* part in @[@"/usr/local/bin", @"/opt/homebrew/bin",
+                             @"/usr/bin", @"/bin", @"/usr/sbin", @"/sbin"]) {
+        if (![pathParts containsObject:part]) [pathParts addObject:part];
+    }
+    env[@"PATH"] = [pathParts componentsJoinedByString:@":"];
+    task.environment = env;
+
+    NSPipe* pipe = [NSPipe pipe];
+    task.standardOutput = pipe;
+    task.standardError = pipe;
+    NSFileHandle* handle = pipe.fileHandleForReading;
+    __weak MainViewController* weakSelf = self;
+    handle.readabilityHandler = ^(NSFileHandle* h) {
+        NSData* data = h.availableData;
+        if (data.length == 0) return;
+        NSString* chunk = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+        if (chunk.length == 0) return;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf consumePrewarmChunk:chunk];
+        });
+    };
+    task.terminationHandler = ^(NSTask* finished) {
+        handle.readabilityHandler = nil;
+        NSData* tail = [handle readDataToEndOfFile];
+        NSString* tailText = [[NSString alloc] initWithData:tail encoding:NSUTF8StringEncoding];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            MainViewController* strongSelf = weakSelf;
+            if (!strongSelf) return;
+            if (tailText.length > 0) [strongSelf consumePrewarmChunk:tailText];
+            [strongSelf finishPrewarmWithExitCode:finished.terminationStatus];
+        });
+    };
+
+    NSError* launchError = nil;
+    if (![task launchAndReturnError:&launchError]) {
+        handle.readabilityHandler = nil;
+        [self showInfoAlert:@"无法启动预热"
+                    message:launchError.localizedDescription ?: @"请检查 Python 路径与权限。"];
+        return;
+    }
+    self.prewarmTask = task;
+    self.prewarmRunning = YES;
+    self.prewarmBuffer = @"";
+    self.prewarmLastError = nil;
+    self.prewarmProfile = _settings.voiceProfile;
+    self.prewarmKeyRate = _settings.speechRate;
+    self.prewarmKeyPitch = _settings.pitchBase;
+    if (self.settingsPrewarmButton) self.settingsPrewarmButton.enabled = NO;
+    if (self.settingsPreviewStatus) {
+        self.settingsPreviewStatus.stringValue =
+            [NSString stringWithFormat:@"正在预热语音包 %ld/%ld（已缓存 %ld）…",
+                                       (long)have, (long)total, (long)have];
+    }
+}
+
+- (void)consumePrewarmChunk:(NSString*)chunk {
+    if (chunk.length == 0) return;
+    self.prewarmBuffer = [(self.prewarmBuffer ?: @"") stringByAppendingString:chunk];
+    NSArray<NSString*>* lines = [self.prewarmBuffer componentsSeparatedByString:@"\n"];
+    for (NSUInteger i = 0; i + 1 < lines.count; ++i) {
+        [self handlePrewarmLine:lines[i]];
+    }
+    self.prewarmBuffer = lines.lastObject ?: @"";
+}
+
+- (void)handlePrewarmLine:(NSString*)rawLine {
+    NSString* line = [rawLine stringByTrimmingCharactersInSet:
+                                  [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (line.length == 0) return;
+    if ([line hasPrefix:@"["]) {
+        NSRange slash = [line rangeOfString:@"/"];
+        NSRange close = [line rangeOfString:@"]"];
+        if (slash.location != NSNotFound && close.location != NSNotFound &&
+            slash.location > 1 && close.location > slash.location) {
+            NSInteger index = [[line substringWithRange:NSMakeRange(1, slash.location - 1)] integerValue];
+            NSInteger total = [[line substringWithRange:
+                NSMakeRange(slash.location + 1, close.location - slash.location - 1)] integerValue];
+            if (total > 0) {
+                if (self.settingsPreviewStatus.window) {
+                    self.settingsPreviewStatus.stringValue =
+                        [NSString stringWithFormat:@"正在预热语音包 %ld/%ld · %@ · 可继续使用其他页面。",
+                                                   (long)index, (long)total,
+                                                   YWDVoiceProfileDisplayName(self.prewarmProfile ?: _settings.voiceProfile)];
+                }
+            }
+            return;
+        }
+    }
+    if ([line hasPrefix:@"failed:"] || [line hasPrefix:@"  failed:"]) {
+        self.prewarmLastError = line;
+        return;
+    }
+    if ([line containsString:@"ModuleNotFoundError"] ||
+        [line containsString:@"No module named"]) {
+        self.prewarmLastError = line;
+    } else if ([line containsString:@"ffmpeg"]) {
+        self.prewarmLastError = line;
+    }
+}
+
+- (void)finishPrewarmWithExitCode:(int)code {
+    BOOL wasRunning = self.prewarmRunning;
+    self.prewarmRunning = NO;
+    self.prewarmTask = nil;
+    self.prewarmBuffer = @"";
+    if (self.settingsPrewarmButton) self.settingsPrewarmButton.enabled = YES;
+    if (!wasRunning || !self.settingsPreviewStatus.window) {
+        self.prewarmLastError = nil;
+        self.prewarmProfile = nil;
+        return;
+    }
+    if (code == 0) {
+        NSInteger have = 0;
+        NSInteger total = 0;
+        [self countPrewarmedWords:&have
+                            total:&total
+                          profile:self.prewarmProfile ?: _settings.voiceProfile
+                             rate:self.prewarmKeyRate
+                            pitch:self.prewarmKeyPitch];
+        self.settingsPreviewStatus.stringValue =
+            [NSString stringWithFormat:@"预热完成：已缓存 %ld/%ld 个词条（%@）。听写时完全离线。",
+                                       (long)have, (long)total,
+                                       YWDVoiceProfileDisplayName(self.prewarmProfile ?: _settings.voiceProfile)];
+    } else {
+        NSString* detail = self.prewarmLastError ?: @"请检查网络、代理或音频转换工具。";
+        if ([detail containsString:@"ModuleNotFoundError"] ||
+            [detail containsString:@"No module named"]) {
+            detail = @"缺少 edge-tts：请先创建 .venv-edge 并安装依赖（见 docs/07）。";
+        } else if ([detail containsString:@"ffmpeg"]) {
+            detail = @"未找到 ffmpeg，请安装并确保在 PATH 中。";
+        }
+        self.settingsPreviewStatus.stringValue =
+            [NSString stringWithFormat:@"预热未完成（退出码 %d）：%@", code, detail];
+    }
+    self.prewarmLastError = nil;
+    self.prewarmProfile = nil;
 }
 
 - (BOOL)confirmDestructiveAction:(NSString*)title message:(NSString*)message {
