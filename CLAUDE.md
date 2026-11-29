@@ -25,6 +25,16 @@ ctest --test-dir build/macos-debug --output-on-failure
 ctest --test-dir build/macos-debug -R core_tests --output-on-failure
 ctest --test-dir build/macos-debug -R self_test --output-on-failure
 
+# Portable core only (same path as Windows CI; no AppKit/ObjC++)
+cmake -S . -B build/core-only -DYWD_CORE_ONLY=ON -DCMAKE_BUILD_TYPE=Debug
+cmake --build build/core-only
+ctest --test-dir build/core-only --output-on-failure
+```
+
+CI: `.github/workflows/windows-core.yml` runs the `windows-core` preset on `windows-2022`; `.github/workflows/macos.yml` builds the app and runs core_tests + ui-smoke on `macos-latest`.
+
+```bash
+
 # Direct self-test / UI smoke (same entry points as the app flags)
 ./build/macos-debug/ywd_self_test
 ./build/macos-debug/yuwen_dictation.app/Contents/MacOS/yuwen_dictation --self-test
