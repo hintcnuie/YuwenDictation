@@ -11,7 +11,7 @@ jobs:
     name: macOS app build + core tests
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Configure
         run: cmake --preset macos-debug
