@@ -40,6 +40,7 @@
 - [GitHub 协作与看板规则](docs/05-GitHub协作与看板.md)
 - [MVP-1 实现说明（拍照自动评分版）](docs/06-MVP1-实现说明.md)
 - [EdgeTTS 预生成（可选，离线播放）](docs/07-EdgeTTS预生成.md)
+- [macOS 打包（DMG/ZIP/签名）](docs/10-macOS打包.md)
 - [Issue 映射](docs/github-issue-map.md)
 - [测试记录与覆盖率](docs/测试记录与覆盖率.md)
 
@@ -57,6 +58,14 @@ open build/macos-debug/yuwen_dictation.app
 ```
 
 CLion：打开项目根目录，选择 `CMakeLists.txt`，使用 `macos-debug` 预设；目标 `yuwen_dictation` 为 macOS App Bundle。
+
+### 打包（DMG / ZIP）
+
+```bash
+./scripts/package_macos.sh
+```
+
+默认 Release + Universal（Intel/Apple Silicon），产物在 `build/package/`，包含 DMG、ZIP 和 SHA256 校验和。详见 [macOS 打包](docs/10-macOS打包.md)。
 
 ### 测试
 
