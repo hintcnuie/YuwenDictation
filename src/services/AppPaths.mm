@@ -48,6 +48,14 @@ NSString* YWDImagesDirectory(void) {
     return [NSString stringWithUTF8String:YWD_SOURCE_DIR "/images"];
 }
 
+NSString* YWDScriptsDirectory(void) {
+    NSString* bundled = [[NSBundle mainBundle] pathForResource:@"scripts" ofType:nil];
+    if (bundled.length > 0) {
+        return bundled;
+    }
+    return [NSString stringWithUTF8String:YWD_SOURCE_DIR "/scripts"];
+}
+
 NSString* YWDEnsureSubdirectory(NSString* name) {
     NSString* path = [YWDAppSupportDirectory() stringByAppendingPathComponent:name];
     [[NSFileManager defaultManager] createDirectoryAtPath:path

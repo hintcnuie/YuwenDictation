@@ -25,6 +25,17 @@
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
       }
+    },
+    {
+      "name": "windows-core",
+      "displayName": "Windows Core (tests only)",
+      "generator": "Visual Studio 17 2022",
+      "architecture": "x64",
+      "binaryDir": "${sourceDir}/build/windows-core",
+      "cacheVariables": {
+        "YWD_CORE_ONLY": "ON",
+        "CMAKE_CONFIGURATION_TYPES": "Debug"
+      }
     }
   ],
   "buildPresets": [
@@ -35,6 +46,11 @@
     {
       "name": "macos-release",
       "configurePreset": "macos-release"
+    },
+    {
+      "name": "windows-core",
+      "configurePreset": "windows-core",
+      "configuration": "Debug"
     }
   ]
 }

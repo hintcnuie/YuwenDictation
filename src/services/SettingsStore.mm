@@ -2,6 +2,8 @@
 
 #import <algorithm>
 
+#import "VoiceProfiles.h"
+
 @implementation AppSettings
 
 - (instancetype)init {
@@ -19,6 +21,11 @@
         _musicEnabled = NO;
         _focusMode = NO;
         _edgeTtsCacheEnabled = YES;
+        _voiceProfile = @"xiaoyi";
+        _ttsProxy = @"";
+        _lanTtsEnabled = NO;
+        _lanTtsBaseURL = YWDGatewayDefaultBaseURL();
+        _lanTtsVoice = @"girl_real";
         _theme = @"light-blue";
     }
     return self;
@@ -32,6 +39,17 @@
     _voiceVolume = std::clamp(_voiceVolume, 0.0, 1.0);
     _sfxVolume = std::clamp(_sfxVolume, 0.0, 1.0);
     _bgmVolume = std::clamp(_bgmVolume, 0.0, 1.0);
+    _voiceProfile = YWDNormalizedVoiceProfile(_voiceProfile);
+    if (!_ttsProxy) _ttsProxy = @"";
+    _ttsProxy = [_ttsProxy stringByTrimmingCharactersInSet:
+                     [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (!_lanTtsBaseURL) _lanTtsBaseURL = YWDGatewayDefaultBaseURL();
+    _lanTtsBaseURL = [_lanTtsBaseURL stringByTrimmingCharactersInSet:
+                          [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    while (_lanTtsBaseURL.length > 0 && [_lanTtsBaseURL hasSuffix:@"/"]) {
+        _lanTtsBaseURL = [_lanTtsBaseURL substringToIndex:_lanTtsBaseURL.length - 1];
+    }
+    _lanTtsVoice = YWDNormalizedGatewayVoice(_lanTtsVoice);
     if (_theme.length == 0) _theme = @"light-blue";
 }
 
@@ -81,6 +99,7 @@
     NSNumber* musicEnabled = num(@"musicEnabled");
     NSNumber* focusMode = num(@"focusMode");
     NSNumber* edgeTtsCacheEnabled = num(@"edgeTtsCacheEnabled");
+    NSNumber* lanTtsEnabled = num(@"lanTtsEnabled");
 
     if (speechRate) settings.speechRate = speechRate.integerValue;
     if (pitchBase) settings.pitchBase = pitchBase.integerValue;
@@ -94,6 +113,23 @@
     if (musicEnabled) settings.musicEnabled = musicEnabled.boolValue;
     if (focusMode) settings.focusMode = focusMode.boolValue;
     if (edgeTtsCacheEnabled) settings.edgeTtsCacheEnabled = edgeTtsCacheEnabled.boolValue;
+    if (lanTtsEnabled) settings.lanTtsEnabled = lanTtsEnabled.boolValue;
+    NSString* voiceProfile = dict[@"voiceProfile"];
+    if ([voiceProfile isKindOfClass:[NSString class]] && voiceProfile.length > 0) {
+        settings.voiceProfile = voiceProfile;
+    }
+    NSString* ttsProxy = dict[@"ttsProxy"];
+    if ([ttsProxy isKindOfClass:[NSString class]]) {
+        settings.ttsProxy = ttsProxy;
+    }
+    NSString* lanTtsBaseURL = dict[@"lanTtsBaseURL"];
+    if ([lanTtsBaseURL isKindOfClass:[NSString class]]) {
+        settings.lanTtsBaseURL = lanTtsBaseURL;
+    }
+    NSString* lanTtsVoice = dict[@"lanTtsVoice"];
+    if ([lanTtsVoice isKindOfClass:[NSString class]] && lanTtsVoice.length > 0) {
+        settings.lanTtsVoice = lanTtsVoice;
+    }
     NSString* theme = dict[@"theme"];
     if ([theme isKindOfClass:[NSString class]] && theme.length > 0) {
         settings.theme = theme;
@@ -117,6 +153,11 @@
         @"musicEnabled": @(settings.musicEnabled),
         @"focusMode": @(settings.focusMode),
         @"edgeTtsCacheEnabled": @(settings.edgeTtsCacheEnabled),
+        @"voiceProfile": settings.voiceProfile ?: @"xiaoyi",
+        @"ttsProxy": settings.ttsProxy ?: @"",
+        @"lanTtsEnabled": @(settings.lanTtsEnabled),
+        @"lanTtsBaseURL": settings.lanTtsBaseURL ?: @"",
+        @"lanTtsVoice": settings.lanTtsVoice ?: @"girl_real",
         @"theme": settings.theme ?: @"light-blue",
     };
     NSData* data = [NSJSONSerialization dataWithJSONObject:dict

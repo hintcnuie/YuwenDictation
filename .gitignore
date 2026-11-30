@@ -38,6 +38,7 @@ assets/tmp/
 __pycache__/
 *.pyc
 .venv/
+.venv-edge/
 venv/
 
 # Local secrets / environment

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Pre-generate EdgeTTS audio into the app's offline WAV cache.
+"""Pre-generate Microsoft EdgeTTS audio into the app's offline WAV cache.
 
-The C++ app never calls EdgeTTS at runtime. It looks up a WAV named
-<fnv1a64(word|Tingting|145|48)>.wav in the app TTS cache and plays it offline.
-This script fills that cache with EdgeTTS audio (network required once).
+The C++ app never calls EdgeTTS while dictating. It looks up a WAV named
+<fnv1a64(word|Edge-<Profile>|<rate>|<pitch>)>.wav in the app TTS cache and
+plays it offline. This script fills that cache (network required once).
 
 Setup (isolated environment):
     python3 -m venv .venv-edge
@@ -11,15 +11,26 @@ Setup (isolated environment):
     # ffmpeg must be on PATH
 
 Examples:
-    .venv-edge/bin/python scripts/edge_tts_pregen.py --unit 1
+    .venv-edge/bin/python scripts/edge_tts_pregen.py --profile xiaoyi
+    .venv-edge/bin/python scripts/edge_tts_pregen.py --profile yunxia
     .venv-edge/bin/python scripts/edge_tts_pregen.py --unit 1 --limit 5
-    .venv-edge/bin/python scripts/edge_tts_pregen.py --voice zh-CN-XiaoxiaoNeural --pitch +0Hz
+    .venv-edge/bin/python scripts/edge_tts_pregen.py --profile xiaoxiao --proxy http://127.0.0.1:9098
+
+Voice profiles (keep in sync with src/services/VoiceProfiles.h):
+    xiaoyi   -> zh-CN-XiaoyiNeural    (female childlike, lively)
+    yunxia   -> zh-CN-YunxiaNeural    (male child, cute)
+    xiaoxiao -> zh-CN-XiaoxiaoNeural  (warm female)
 
 Notes:
-- Default voice: zh-CN-XiaoyiNeural (childlike). Measured ~302 Hz at +0Hz/-10%.
-- This overwrites the local Tingting cache for the selected words; use --cache to test.
-- EdgeTTS is an unofficial client for Microsoft's online service. Review its terms
-  and the generated-audio usage before redistribution.
+- Edge's free endpoint does not expose Azure-only child voices
+  (zh-CN-XiaoyouNeural / zh-CN-XiaoshuangNeural); they return no audio.
+- The app's local `say` fallback uses a separate <word>|TingtingLocal key, so
+  a locally generated clip never blocks a later prewarm download.
+- WAVs written by older versions under "<word>|Tingting|..." are no longer
+  read by the app; run this script once to rebuild the cache, or use the
+  "清理语音缓存" button afterwards.
+- EdgeTTS is an unofficial client for Microsoft's online service. Review its
+  terms and the generated-audio usage before redistribution.
 """
 
 from __future__ import annotations
@@ -36,6 +47,12 @@ from pathlib import Path
 FNV_OFFSET = 1469598103934665603
 FNV_PRIME = 1099511628211
 MASK64 = (1 << 64) - 1
+
+PROFILES = {
+    "xiaoyi": {"voice": "zh-CN-XiaoyiNeural", "key": "Edge-Xiaoyi", "label": "小艺·女童"},
+    "yunxia": {"voice": "zh-CN-YunxiaNeural", "key": "Edge-Yunxia", "label": "云夏·男童"},
+    "xiaoxiao": {"voice": "zh-CN-XiaoxiaoNeural", "key": "Edge-Xiaoxiao", "label": "晓晓·温柔"},
+}
 
 
 def fnv1a64(text: str) -> str:
@@ -61,10 +78,14 @@ def load_words(data_path: Path, unit: int | None, limit: int | None) -> list[str
     return words
 
 
-async def synthesize(text: str, voice: str, rate: str, pitch: str, mp3_path: str) -> None:
+async def synthesize(
+    text: str, voice: str, rate: str, pitch: str, proxy: str | None, mp3_path: str
+) -> None:
     import edge_tts  # imported lazily so --help works without the dependency
 
-    communicate = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch)
+    communicate = edge_tts.Communicate(
+        text, voice, rate=rate, pitch=pitch, proxy=proxy or None
+    )
     await communicate.save(mp3_path)
 
 
@@ -93,9 +114,37 @@ def main() -> int:
     parser.add_argument("--data", default="data/小学语文词语表.json", help="word table JSON")
     parser.add_argument("--unit", type=int, default=None, help="only this unit (1-based)")
     parser.add_argument("--limit", type=int, default=None, help="max words")
-    parser.add_argument("--voice", default="zh-CN-XiaoyiNeural", help="EdgeTTS voice")
+    parser.add_argument(
+        "--profile",
+        default="xiaoyi",
+        choices=sorted(PROFILES),
+        help="voice profile; sets voice and cache-key segment",
+    )
+    parser.add_argument("--voice", default=None, help="override EdgeTTS voice name")
+    parser.add_argument(
+        "--key-voice",
+        default=None,
+        help="override the cache-key voice segment (advanced, must match the app)",
+    )
     parser.add_argument("--rate", default="-10%", help="EdgeTTS rate, e.g. -10%%")
     parser.add_argument("--pitch", default="+0Hz", help="EdgeTTS pitch, e.g. +0Hz")
+    parser.add_argument(
+        "--key-rate",
+        type=int,
+        default=145,
+        help="app speech-rate value in the cache key (default 145)",
+    )
+    parser.add_argument(
+        "--key-pitch",
+        type=int,
+        default=48,
+        help="app pitch value in the cache key (default 48)",
+    )
+    parser.add_argument(
+        "--proxy",
+        default=None,
+        help="HTTP proxy for EdgeTTS, e.g. http://127.0.0.1:9098 (env proxies also work)",
+    )
     parser.add_argument(
         "--cache",
         default=os.path.expanduser("~/Library/Application Support/YuwenDictation/tts"),
@@ -104,6 +153,10 @@ def main() -> int:
     parser.add_argument("--force", action="store_true", help="overwrite existing WAVs")
     parser.add_argument("--dry-run", action="store_true", help="print targets only")
     args = parser.parse_args()
+
+    profile = PROFILES[args.profile]
+    voice = args.voice or profile["voice"]
+    key_voice = args.key_voice or profile["key"]
 
     data_path = Path(args.data)
     if not data_path.exists():
@@ -117,36 +170,52 @@ def main() -> int:
         print("no words selected", file=sys.stderr)
         return 2
 
-    print(f"voice={args.voice} rate={args.rate} pitch={args.pitch}")
-    print(f"cache={cache}")
-    print(f"words={len(words)}")
+    print(
+        f"profile={args.profile} ({profile['label']}) voice={voice} key={key_voice}",
+        flush=True,
+    )
+    print(f"cache={cache}", flush=True)
+    print(f"proxy={'on' if args.proxy else 'env/none'}", flush=True)
+    print(f"words={len(words)}", flush=True)
 
     made = skipped = failed = 0
     for index, word in enumerate(words, 1):
-        # Must match TtsService.mm: FNV1a64 of "<word>|Tingting|145|48".
-        key = fnv1a64(f"{word}|Tingting|145|48")
+        # Must match TtsService.edgeCacheKeyForWord:profile:rate:pitch:.
+        key = fnv1a64(f"{word}|{key_voice}|{args.key_rate}|{args.key_pitch}")
         wav_path = cache / f"{key}.wav"
         if wav_path.exists() and not args.force:
             skipped += 1
-            print(f"[{index}/{len(words)}] skip {word} -> {wav_path.name}")
+            print(f"[{index}/{len(words)}] skip {word} -> {wav_path.name}", flush=True)
             continue
-        print(f"[{index}/{len(words)}] {word} -> {wav_path.name}")
+        print(f"[{index}/{len(words)}] {word} -> {wav_path.name}", flush=True)
         if args.dry_run:
             continue
+        tmp_wav = wav_path.with_name(wav_path.stem + ".part.wav")
+        mp3_path = ""
         try:
             with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tmp:
                 mp3_path = tmp.name
             asyncio.run(
-                synthesize(f"{word}。", args.voice, args.rate, args.pitch, mp3_path)
+                synthesize(
+                    f"{word}。", voice, args.rate, args.pitch, args.proxy, mp3_path
+                )
             )
-            mp3_to_wav(mp3_path, str(wav_path))
-            os.unlink(mp3_path)
+            mp3_to_wav(mp3_path, str(tmp_wav))
+            # Atomic replace keeps a previous good clip if this download fails.
+            os.replace(tmp_wav, wav_path)
             made += 1
         except Exception as exc:  # noqa: BLE001 - CLI should report and continue
             failed += 1
-            print(f"  failed: {exc}", file=sys.stderr)
+            print(f"  failed: {exc}", file=sys.stderr, flush=True)
+        finally:
+            for leftover in (mp3_path, str(tmp_wav)):
+                if leftover:
+                    try:
+                        os.unlink(leftover)
+                    except OSError:
+                        pass
 
-    print(f"done: made={made} skipped={skipped} failed={failed}")
+    print(f"done: made={made} skipped={skipped} failed={failed}", flush=True)
     return 1 if failed else 0
 
 

@@ -1,0 +1,40 @@
+name: Task（开发任务）
+description: 一个可提交、可测试的具体改动
+title: "T-2-XX "
+labels: ["type:task"]
+body:
+  - type: input
+    id: parent
+    attributes:
+      label: Parent story
+      description: 所属 User Story 的 Issue 编号
+      placeholder: "#71"
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: 目标
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: 技术要点
+      description: 涉及文件、接口、数据、平台差异
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收标准
+      placeholder: "- [ ] ..."
+    validations:
+      required: true
+  - type: textarea
+    id: testing
+    attributes:
+      label: 测试与文档
+      description: ctest/self-test/ui-smoke、测试记录、相关 docs
+    validations:
+      required: true
