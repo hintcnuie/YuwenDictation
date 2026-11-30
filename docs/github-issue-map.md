@@ -53,3 +53,9 @@
 | T-M1-025 | [#46](https://github.com/hintcnuie/YuwenDictation/issues/46) | T-M1-025 Vision OCR 手写识别 |
 | T-M1-026 | [#47](https://github.com/hintcnuie/YuwenDictation/issues/47) | T-M1-026 识别对齐与自动评分 |
 | T-M1-027 | [#48](https://github.com/hintcnuie/YuwenDictation/issues/48) | T-M1-027 拍照确认/修正 UI |
+| US-M1-13 | [#50](https://github.com/hintcnuie/YuwenDictation/issues/50) | US-M1-13 视觉与听写体验升级 |
+| T-M1-028 | [#51](https://github.com/hintcnuie/YuwenDictation/issues/51) | T-M1-028 浅蓝科技 UI 主题升级 |
+| T-M1-029 | [#52](https://github.com/hintcnuie/YuwenDictation/issues/52) | T-M1-029 Logo 动画吉祥物与界面互动 |
+| T-M1-030 | [#53](https://github.com/hintcnuie/YuwenDictation/issues/53) | T-M1-030 听写纸姓名/班级/课时 |
+| T-M1-031 | [#54](https://github.com/hintcnuie/YuwenDictation/issues/54) | T-M1-031 听写页拼音提示 |
+| T-M1-032 | [#55](https://github.com/hintcnuie/YuwenDictation/issues/55) | T-M1-032 回归测试与文档更新 |

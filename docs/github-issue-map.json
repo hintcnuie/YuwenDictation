@@ -293,6 +293,42 @@
       "title": "T-M1-027 拍照确认/修正 UI",
       "url": "https://github.com/hintcnuie/YuwenDictation/issues/48",
       "id": null
+    },
+    "US-M1-13": {
+      "number": 50,
+      "title": "US-M1-13 视觉与听写体验升级",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/50",
+      "id": "I_kwDOV_ZYyM8AAAABjYJXWw"
+    },
+    "T-M1-028": {
+      "number": 51,
+      "title": "T-M1-028 浅蓝科技 UI 主题升级",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/51",
+      "id": "I_kwDOV_ZYyM8AAAABjYJeCA"
+    },
+    "T-M1-029": {
+      "number": 52,
+      "title": "T-M1-029 Logo 动画吉祥物与界面互动",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/52",
+      "id": "I_kwDOV_ZYyM8AAAABjYJkEQ"
+    },
+    "T-M1-030": {
+      "number": 53,
+      "title": "T-M1-030 听写纸姓名/班级/课时",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/53",
+      "id": "I_kwDOV_ZYyM8AAAABjYJpuQ"
+    },
+    "T-M1-031": {
+      "number": 54,
+      "title": "T-M1-031 听写页拼音提示",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/54",
+      "id": "I_kwDOV_ZYyM8AAAABjYJv2A"
+    },
+    "T-M1-032": {
+      "number": 55,
+      "title": "T-M1-032 回归测试与文档更新",
+      "url": "https://github.com/hintcnuie/YuwenDictation/issues/55",
+      "id": "I_kwDOV_ZYyM8AAAABjYJ1sQ"
     }
   }
 }
