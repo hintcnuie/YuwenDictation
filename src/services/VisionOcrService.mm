@@ -42,6 +42,17 @@ bool isHeaderLine(const std::string& norm) {
         if (error) *error = ocrError(@"无法读取图片");
         return raw;
     }
+    NSDictionary* properties = CFBridgingRelease(
+        CGImageSourceCopyPropertiesAtIndex(source, 0, NULL));
+    CGImagePropertyOrientation orientation = kCGImagePropertyOrientationUp;
+    NSNumber* orientationNumber =
+        properties[(__bridge NSString*)kCGImagePropertyOrientation];
+    if (orientationNumber) {
+        const unsigned value = orientationNumber.unsignedIntValue;
+        if (value >= kCGImagePropertyOrientationUp && value <= 8) {
+            orientation = (CGImagePropertyOrientation)value;
+        }
+    }
     CGImageRef image = CGImageSourceCreateImageAtIndex(source, 0, NULL);
     CFRelease(source);
     if (!image) {
@@ -55,7 +66,9 @@ bool isHeaderLine(const std::string& norm) {
     request.usesLanguageCorrection = YES;
 
     VNImageRequestHandler* handler =
-        [[VNImageRequestHandler alloc] initWithCGImage:image options:@{}];
+        [[VNImageRequestHandler alloc] initWithCGImage:image
+                                           orientation:orientation
+                                               options:@{}];
     NSError* performError = nil;
     BOOL ok = [handler performRequests:@[request] error:&performError];
     CGImageRelease(image);
