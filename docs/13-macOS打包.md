@@ -1,4 +1,4 @@
-# 10 · macOS 打包（DMG / ZIP / 签名）
+# 13 · macOS 打包（DMG / ZIP / 签名）
 
 - 任务：`T-M1-036 macOS 打包脚本`（#64）
 - 脚本：`scripts/package_macos.sh`
