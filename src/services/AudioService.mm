@@ -17,6 +17,8 @@
         _sfxCache = [NSMutableDictionary dictionary];
         _musicEnabled = NO;
         _sfxEnabled = YES;
+        _bgmVolume = 0.16;
+        _sfxVolume = 0.42;
     }
     return self;
 }
@@ -25,6 +27,18 @@
     _musicEnabled = musicEnabled;
     if (!musicEnabled) {
         [self stopBGM];
+    }
+}
+
+- (void)setBgmVolume:(double)bgmVolume {
+    _bgmVolume = MAX(0.0, MIN(1.0, bgmVolume));
+    self.bgmPlayer.volume = _bgmVolume;
+}
+
+- (void)setSfxVolume:(double)sfxVolume {
+    _sfxVolume = MAX(0.0, MIN(1.0, sfxVolume));
+    for (AVAudioPlayer* player in self.sfxCache.allValues) {
+        player.volume = _sfxVolume;
     }
 }
 
@@ -39,7 +53,7 @@
                             error:&error];
         if (!player) return;
         player.numberOfLoops = -1;
-        player.volume = 0.16;
+        player.volume = self.bgmVolume;
         [player prepareToPlay];
         self.bgmPlayer = player;
     }
@@ -61,7 +75,7 @@
         player = [[AVAudioPlayer alloc] initWithContentsOfURL:[NSURL fileURLWithPath:path]
                                                        error:&error];
         if (!player) return;
-        player.volume = 0.42;
+        player.volume = self.sfxVolume;
         [player prepareToPlay];
         self.sfxCache[name] = player;
     }

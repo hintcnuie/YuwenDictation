@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "BriefingCode.h"
 #include "Leitner.h"
 #include "MatchEngine.h"
 #include "ScoreRules.h"
@@ -133,6 +134,34 @@ void testLeitner() {
     check(!isDue(s, 100), "leitner not due");
 }
 
+void testBriefingCode() {
+    const std::string code = buildBriefingCode({"奇观", "据说"});
+    check(code.find("using namespace std;") != std::string::npos,
+          "briefing adds using namespace std");
+    check(code.find("std::") == std::string::npos,
+          "briefing code has no std:: prefix");
+    check(code.find("vector") == std::string::npos,
+          "briefing code has no vector");
+    check(code.find("string words[]") != std::string::npos,
+          "briefing uses a string array");
+    check(code.find("\"奇观\"") != std::string::npos,
+          "briefing includes the first word");
+    check(code.find("int count = 2;") != std::string::npos,
+          "briefing count matches words");
+    check(code.find("cout << count") != std::string::npos,
+          "briefing prints with cout");
+
+    const std::string escaped = buildBriefingCode({"a\"b\\c"});
+    check(escaped.find("\"a\\\"b\\\\c\"") != std::string::npos,
+          "briefing escapes quotes and backslashes");
+
+    const std::string empty = buildBriefingCode({});
+    check(empty.find("string words[] = {") != std::string::npos,
+          "briefing handles an empty word list");
+    check(empty.find("int count = 0;") != std::string::npos,
+          "briefing empty count is zero");
+}
+
 }  // namespace
 
 int main() {
@@ -146,6 +175,7 @@ int main() {
     testStars();
     testRewards();
     testLeitner();
+    testBriefingCode();
     if (failures != 0) {
         std::cerr << failures << " test(s) failed\n";
         return 1;
