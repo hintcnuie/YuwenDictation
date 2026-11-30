@@ -17,8 +17,10 @@ Cache keys must match TtsService +gatewayCacheKeyForWord:voice:rate:pitch:
     fnv1a64("<word>|Gateway-<voice>|<rate>|<pitch>").wav
 The app defaults to rate 145 / pitch 48; pass --key-rate/--key-pitch if the
 app settings differ. IndexTTS voices do not support pitch, but pitch stays in
-the key to match the app's lookup exactly. Current voices (2026-11-30):
-girl_real (default), boy_hero, girl_jie, hero_boy, news_f, villain_m.
+the key to match the app's lookup exactly. IndexTTS currently honors
+duration_factor (1/relative-speed) and ignores speed; the script keeps
+speed=1.0. Current voices (2026-11-30): girl_real (default), boy_hero,
+girl_jie, hero_boy, news_f, villain_m.
 """
 
 from __future__ import annotations
@@ -63,10 +65,13 @@ def request_json(base: str, path: str, timeout: float = 10.0):
         return json.loads(response.read().decode("utf-8"))
 
 
-def synthesize(base: str, text: str, voice: str, speed: float,
-               timeout: float) -> bytes:
+def synthesize(base: str, text: str, voice: str, duration_factor: float,
+               timeout: float, use_cache: bool = True) -> bytes:
+    # IndexTTS currently honors duration_factor (>1 slows) and ignores speed;
+    # keep speed neutral so the worker cannot double-apply pacing.
     payload = json.dumps(
-        {"text": text, "voice": voice, "speed": speed, "lang": "ZH", "cache": True}
+        {"text": text, "voice": voice, "speed": 1.0,
+         "duration_factor": duration_factor, "lang": "ZH", "cache": use_cache}
     ).encode("utf-8")
     request = urllib.request.Request(
         base + "/tts",
@@ -120,8 +125,10 @@ def print_voices(base: str) -> int:
     return 0
 
 
-def synth_once(base: str, voice: str, speed: float, out: str) -> int:
-    audio = synthesize(base, "汉字探险。", voice, speed, timeout=60.0)
+def synth_once(base: str, voice: str, duration_factor: float, out: str,
+               use_cache: bool = True) -> int:
+    audio = synthesize(base, "汉字探险。", voice, duration_factor,
+                       timeout=60.0, use_cache=use_cache)
     path = Path(out)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(audio)
@@ -142,9 +149,11 @@ def prewarm(args: argparse.Namespace) -> int:
     cache.mkdir(parents=True, exist_ok=True)
     speed = args.speed if args.speed is not None else max(
         0.5, min(2.0, args.key_rate / 145.0))
+    duration_factor = max(0.5, min(2.0, 1.0 / speed))
 
     print(f"base={args.base_url}")
-    print(f"voice={args.voice} speed={speed:.3f}")
+    print(f"voice={args.voice} speed={speed:.3f} duration_factor={duration_factor:.3f}")
+    print(f"server_cache={'off (--fresh)' if args.fresh else 'on'}")
     print(f"cache={cache}")
     print(f"words={len(words)}")
     if not args.dry_run:
@@ -169,8 +178,9 @@ def prewarm(args: argparse.Namespace) -> int:
         part = wav_path.with_name(wav_path.stem + ".part.wav")
         try:
             started = time.time()
-            audio = synthesize(args.base_url, word + "。", args.voice, speed,
-                               timeout=args.timeout)
+            audio = synthesize(args.base_url, word + "。", args.voice,
+                               duration_factor, timeout=args.timeout,
+                               use_cache=not args.fresh)
             part.write_bytes(audio)
             os.replace(part, wav_path)
             made += 1
@@ -204,7 +214,8 @@ def main() -> int:
     parser.add_argument("--out", default="/tmp/tts-gateway-probe.wav",
                         help="output WAV for --text")
     parser.add_argument("--speed", type=float, default=None,
-                        help="gateway speed 0.5..2.0 (default key-rate/145)")
+                        help="relative speed 0.5..2.0; sent as "
+                             "duration_factor=1/speed (default key-rate/145)")
     parser.add_argument("--prewarm", action="store_true",
                         help="generate every word in the word table")
     parser.add_argument("--data", default="data/小学语文词语表.json",
@@ -219,6 +230,8 @@ def main() -> int:
                         default=os.path.expanduser(
                             "~/Library/Application Support/YuwenDictation/tts"),
                         help="app TTS cache directory")
+    parser.add_argument("--fresh", action="store_true",
+                        help="bypass the gateway server cache (after worker/model updates)")
     parser.add_argument("--force", action="store_true", help="overwrite existing WAVs")
     parser.add_argument("--dry-run", action="store_true", help="print targets only")
     args = parser.parse_args()
@@ -231,7 +244,9 @@ def main() -> int:
             return print_voices(args.base_url)
         if args.text:
             speed = args.speed if args.speed is not None else 1.0
-            return synth_once(args.base_url, args.voice, speed, args.out)
+            duration_factor = max(0.5, min(2.0, 1.0 / speed))
+            return synth_once(args.base_url, args.voice, duration_factor,
+                              args.out, use_cache=not args.fresh)
         if args.prewarm:
             return prewarm(args)
         return print_health(args.base_url)

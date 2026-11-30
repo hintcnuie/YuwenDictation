@@ -319,6 +319,12 @@ void testTtsCacheKeys() {
     check([[TtsService gatewayCacheKeyForWord:@"奇观" voice:@"girl_9y"
                                         rate:145 pitch:48] isEqualToString:gatewayGirl],
           "tts legacy Kokoro voice migrates to girl_real key");
+    check(std::fabs([TtsService gatewayDurationFactorForRate:145] - 1.0) < 0.001,
+          "tts gateway duration factor at 145 wpm is neutral");
+    check(std::fabs([TtsService gatewayDurationFactorForRate:113] - 1.283) < 0.01,
+          "tts gateway duration factor at 113 wpm slows down");
+    check(std::fabs([TtsService gatewayDurationFactorForRate:220] - 0.659) < 0.01,
+          "tts gateway duration factor at 220 wpm speeds up");
     check(![gatewayGirl isEqualToString:xiaoyi] &&
               ![gatewayGirl isEqualToString:local],
           "tts gateway keys never collide with Edge or local keys");

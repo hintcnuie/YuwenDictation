@@ -76,8 +76,8 @@ curl -s -X POST http://192.168.50.249:8080/tts \
 |---|---|---|
 | `text` | 必填 | 要合成的文本 |
 | `voice` | `boy_hero` | 逻辑音色 id（App 默认 `girl_real`） |
-| `speed` | `1.0` | 0.5–2.0 |
-| `duration_factor` | `1.0` | 仅 IndexTTS |
+| `speed` | `1.0` | 0.5–2.0；worker 内部按 `eff_df = duration_factor / speed` 处理 |
+| `duration_factor` | `1.0` | 仅 IndexTTS；>1 变慢；与 speed 共同决定实际时长因子 |
 | `emotion` | 无 | 仅 IndexTTS |
 | `lang` | `ZH` | 语言 |
 | `cache` | `true` | 服务端缓存 |
@@ -131,7 +131,7 @@ EdgeTTS： FNV64("<词>|Edge-<Xiaoyi|Yunxia|Xiaoxiao>|<rate>|<pitch>").wav
 ```
 
 与 `scripts/tts_gateway_probe.py` 完全一致（参数 `--voice`、`--key-rate`、`--key-pitch`）。
-语速映射为网关 `speed = rate / 145`（限制在 0.5–2.0）；网关/IndexTTS 不支持音高，但音高仍参与缓存键以与 App 其它音源保持一致。
+IndexTTS worker 现在支持 `speed`，内部按 `eff_df = duration_factor / speed` 计算（2026-11-30 晚修复）。App 为兼容旧/新 worker 仍发送 `speed=1.0` + `duration_factor = clamp(145 / rate, 0.5, 2.0)`（rate 113→1.28 更慢，145→1.00，220→0.66 更快）；两种写法实测等价（`speed=1.0/df=1.283` 与 `speed=0.779/df=1.0` 均为 1.637s）。音高不支持（worker 没有 pitch 参数），但音高仍参与缓存键以与 App 其它音源保持一致。
 
 ### 2.3 设置项（`settings.json`）
 
@@ -197,6 +197,7 @@ python3 scripts/tts_gateway_probe.py --prewarm --dry-run
 | `--speed` | `key-rate/145` | 覆盖网关合成语速 |
 | `--cache` | App 数据目录 `tts/` | 输出目录 |
 | `--force` | 关 | 覆盖已有 WAV |
+| `--fresh` | 关 | 绕过网关服务端缓存（`cache=false`）；worker/模型更新后用它重新预热 |
 | `--dry-run` | 关 | 只打印目标 |
 
 ## 4. 测试记录（2026-11-30）
@@ -220,16 +221,19 @@ python3 scripts/tts_gateway_probe.py --prewarm --dry-run
 - `POST /tts`（`speed=0.78`，文本「奇观。」）：全部 6 个音色返回 200、24 kHz/16-bit/单声道 WAV；时长 1.12–1.79 秒。
   - `girl_real` 1.347 s / 64688 B；`boy_hero` 1.428 s / 68590 B；`girl_jie` 1.428 s；`news_f` 1.474 s；`villain_m` 1.788 s；`hero_boy` 1.115 s。
 - 单条首次约 2.5 秒（GPU），服务端缓存命中约 0.12 秒（`x-cached: 1`）。
+- **worker `speed` 已修复（2026-11-30 晚）**：`worker/indextts_worker.py` 现在计算 `eff_df = clamp(duration_factor / speed, 0.5, 2.0)`，并回传 `X-Speed` / `X-Duration-Factor`。实测同一文本「奇观。」（`cache=false`）：`speed=0.5` → 3.030s，`speed=1.0` → 1.44s（1.31–1.67），`speed=2.0` → 0.76s；`speed=1.0/df=1.283` 与 `speed=0.779/df=1.0` 均值 1.71–1.82s。App 继续发送 `speed=1.0` + `df=145/rate`，兼容旧/新 worker。
+- **服务端缓存未随 worker 版本失效**：`cache=true` 可能命中旧 worker 生成的音频（本轮 `cache=false` 重新合成与缓存样本存在差异）。App 预热改用 `--fresh` 绕过；网关侧建议加 `CACHE_VERSION`/worker hash 或更新后清空 `cache/`（#151）。
 - 旧 Kokoro ID `girl_9y` 返回 **404**；App 已切换到新 IndexTTS 音色，默认 `girl_real`。
 - App 真实网关自测：健康探测 + `girl_real` 合成 + WAV 大小检查通过（详见测试记录）。
 
 ## 5. 限制与注意
 
 - 网关是 DHCP 地址；IP 变化后需在设置页更新地址，或为 Windows 主机配置路由器静态租约。
-- 网关不支持音高；调音高只会改变缓存键，不会改变网关音频。
+- 语速：worker 支持 `speed` 与 `duration_factor`（eff=df/speed）；App 固定 `speed=1.0` + `df=145/rate`，兼容旧/新 worker。音高不支持，调音高只会改变缓存键，不会改变网关音频。
 - 网关关闭或断网时回退 EdgeTTS/本机 Tingting；连续失败后熔断 60 秒。
 - `试听语音` 只走网关：失败时提示错误而不回退 Edge/本机，避免听到的音色与标签不符。
 - IndexTTS 已启动（CUDA）；旧 Kokoro 缓存文件（`Gateway-boy_8y` 等）不再被读取，可手动清理。
+- 网关服务端缓存目前不带 worker 版本；更新 worker/模型后请用 `--prewarm --fresh` 重新预热，或清空网关 `cache/`（#151）。
 - 旧设置中的 Kokoro 音色 ID 会自动迁移：`girl_*`→`girl_real`，`boy_*`→`boy_hero`，`narrator_f`/`teacher_f`→`news_f`，`narrator_m`→`villain_m`，无需手改 JSON。
 - IndexTTS 短词合成约 2–3 秒/词；建议先在设置页预热，再让孩子听写。
 - 音频仅在本机与家庭局域网内传输，不经过外网；服务端缓存位于 Windows 主机 `tts-gateway/out/`。

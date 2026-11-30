@@ -194,6 +194,12 @@ NSData* syncHTTP(NSString* urlString, NSString* method, NSData* body,
     return cacheKeyForVoice(word, segment, rate, pitch);
 }
 
++ (double)gatewayDurationFactorForRate:(NSInteger)rate {
+    rate = MAX(100, MIN(220, rate));
+    // IndexTTS duration_factor: >1 is slower. 145 wpm is the neutral point.
+    return MAX(0.5, MIN(2.0, 145.0 / (double)rate));
+}
+
 - (nullable NSString*)gatewayCachedPathForWord:(NSString*)word {
     if (!self.gatewayEnabled || word.length == 0) return nil;
     const NSInteger rate = MAX(100, MIN(220, self.speechRate));
@@ -332,12 +338,15 @@ NSData* syncHTTP(NSString* urlString, NSString* method, NSData* body,
     }
 
     const NSInteger rate = MAX(100, MIN(220, self.speechRate));
-    double speed = (double)rate / 145.0;
-    speed = MAX(0.5, MIN(2.0, speed));
+    // The IndexTTS worker currently ignores `speed` and only applies
+    // `duration_factor` (>1 slows). Keep speed neutral so a future worker
+    // fix cannot double-apply the pacing.
+    const double durationFactor = [TtsService gatewayDurationFactorForRate:rate];
     NSDictionary* body = @{
         @"text": [word stringByAppendingString:@"。"],
         @"voice": YWDNormalizedGatewayVoice(self.gatewayVoice),
-        @"speed": @(speed),
+        @"speed": @1.0,
+        @"duration_factor": @(durationFactor),
         @"lang": @"ZH",
         @"cache": @YES,
     };

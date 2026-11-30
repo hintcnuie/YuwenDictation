@@ -38,6 +38,10 @@
                                rate:(NSInteger)rate
                               pitch:(NSInteger)pitch;
 
+// IndexTTS honors duration_factor (>1 slows down), not speed. The app maps
+// its speech rate (100...220, 145 = normal) to this factor.
++ (double)gatewayDurationFactorForRate:(NSInteger)rate;
+
 // Cached gateway WAV path for the current voice/rate/pitch, or nil when the
 // gateway is disabled. The file may or may not exist.
 - (nullable NSString*)gatewayCachedPathForWord:(NSString*)word;

@@ -200,6 +200,8 @@ struct LessonRef {
 @property (nonatomic, strong) NSButton* settingsGatewayProbeButton;
 @property (nonatomic, strong) NSButton* settingsGatewayPreviewButton;
 @property (nonatomic, strong) NSButton* settingsGatewayPrewarmButton;
+@property (nonatomic, strong) NSSlider* settingsGatewayRateSlider;
+@property (nonatomic, strong) NSTextField* settingsGatewayRateValue;
 @property (nonatomic, strong) NSTextField* settingsGatewayStatus;
 @property (nonatomic) BOOL gatewayPrewarmRunning;
 @property (nonatomic) NSInteger gatewayPrewarmDone;
@@ -589,6 +591,9 @@ struct LessonRef {
     if (self.settingsGatewayVoicePopup) {
         [self selectGatewayVoice:_settings.lanTtsVoice];
     }
+    if (self.settingsGatewayRateSlider) {
+        self.settingsGatewayRateSlider.doubleValue = _settings.speechRate;
+    }
     self.settingsVoiceCheckbox.state =
         (_settings.voiceEnabled ? NSControlStateValueOn : NSControlStateValueOff);
     self.settingsSfxCheckbox.state =
@@ -606,6 +611,12 @@ struct LessonRef {
     if (!self.settingsRateValue) return;
     self.settingsRateValue.stringValue =
         [NSString stringWithFormat:@"%ld 字/分", (long)_settings.speechRate];
+    if (self.settingsGatewayRateValue) {
+        self.settingsGatewayRateValue.stringValue = [NSString stringWithFormat:
+            @"%ld 字/分 · 时长系数 %.2f",
+            (long)_settings.speechRate,
+            [TtsService gatewayDurationFactorForRate:_settings.speechRate]];
+    }
     self.settingsPitchValue.stringValue =
         [NSString stringWithFormat:@"%ld", (long)_settings.pitchBase];
     self.settingsWaitValue.stringValue =
@@ -659,6 +670,13 @@ struct LessonRef {
 }
 
 - (void)settingsControlChanged:(id)sender {
+    // The speech rate has two sliders (语音 card and local TTS card). Keep
+    // them in sync before collecting so dragging either one wins.
+    if (sender == self.settingsGatewayRateSlider && self.settingsRateSlider) {
+        self.settingsRateSlider.doubleValue = self.settingsGatewayRateSlider.doubleValue;
+    } else if (sender == self.settingsRateSlider && self.settingsGatewayRateSlider) {
+        self.settingsGatewayRateSlider.doubleValue = self.settingsRateSlider.doubleValue;
+    }
     [self collectSettingsFromControls];
     [self persistAndApplySettings];
 }
@@ -714,15 +732,15 @@ struct LessonRef {
     [page addSubview:scroll];
 
     const CGFloat docW = 1016;
-    const CGFloat docH = 1010;
+    const CGFloat docH = 1060;
     NSView* doc = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, docW, docH)];
     scroll.documentView = doc;
 
     // 局域网语音（可选）
-    NSView* gatewayCard = [self cardWithFrame:NSMakeRect(0, 800, docW, 190)];
+    NSView* gatewayCard = [self cardWithFrame:NSMakeRect(0, 800, docW, 240)];
     [doc addSubview:gatewayCard];
     [gatewayCard addSubview:[self labelWithText:@"本地（局域网内部）语音服务"
-                                         frame:NSMakeRect(20, 158, 420, 24)
+                                         frame:NSMakeRect(20, 210, 420, 24)
                                           font:[NSFont systemFontOfSize:18 weight:NSFontWeightBold]
                                          color:YWDAccent()]];
 
@@ -732,14 +750,14 @@ struct LessonRef {
                              action:@selector(settingsControlChanged:)];
     self.settingsGatewayEnabledCheckbox.state =
         (_settings.lanTtsEnabled ? NSControlStateValueOn : NSControlStateValueOff);
-    self.settingsGatewayEnabledCheckbox.frame = NSMakeRect(20, 128, 900, 22);
+    self.settingsGatewayEnabledCheckbox.frame = NSMakeRect(20, 180, 900, 22);
     [gatewayCard addSubview:self.settingsGatewayEnabledCheckbox];
 
     [gatewayCard addSubview:[self labelWithText:@"地址"
-                                         frame:NSMakeRect(20, 96, 40, 22)
+                                         frame:NSMakeRect(20, 148, 40, 22)
                                           font:[NSFont systemFontOfSize:14]
                                          color:YWDText()]];
-    self.settingsGatewayURLField = [[NSTextField alloc] initWithFrame:NSMakeRect(70, 92, 290, 26)];
+    self.settingsGatewayURLField = [[NSTextField alloc] initWithFrame:NSMakeRect(70, 144, 290, 26)];
     self.settingsGatewayURLField.placeholderString = @"http://192.168.50.249:8080";
     self.settingsGatewayURLField.font = [NSFont systemFontOfSize:13];
     self.settingsGatewayURLField.delegate = self;
@@ -748,21 +766,21 @@ struct LessonRef {
     [gatewayCard addSubview:self.settingsGatewayURLField];
 
     self.settingsGatewayProbeButton = [self buttonWithTitle:@"检测服务"
-                                                      frame:NSMakeRect(370, 88, 100, 32)
+                                                      frame:NSMakeRect(370, 140, 100, 32)
                                                      action:@selector(probeGateway)];
     [gatewayCard addSubview:self.settingsGatewayProbeButton];
 
     self.settingsGatewayPreviewButton = [self buttonWithTitle:@"试听语音"
-                                                       frame:NSMakeRect(480, 88, 100, 32)
+                                                       frame:NSMakeRect(480, 140, 100, 32)
                                                       action:@selector(previewGatewayVoice)];
     [gatewayCard addSubview:self.settingsGatewayPreviewButton];
 
     [gatewayCard addSubview:[self labelWithText:@"音色"
-                                         frame:NSMakeRect(596, 96, 40, 22)
+                                         frame:NSMakeRect(596, 148, 40, 22)
                                           font:[NSFont systemFontOfSize:14]
                                          color:YWDText()]];
     self.settingsGatewayVoicePopup =
-        [[NSPopUpButton alloc] initWithFrame:NSMakeRect(640, 90, 180, 30) pullsDown:NO];
+        [[NSPopUpButton alloc] initWithFrame:NSMakeRect(640, 142, 180, 30) pullsDown:NO];
     self.settingsGatewayVoicePopup.font = [NSFont systemFontOfSize:13];
     for (NSString* voice in YWDGatewayVoiceIDs()) {
         NSString* title = [NSString stringWithFormat:@"%@（%@）",
@@ -778,9 +796,31 @@ struct LessonRef {
     [gatewayCard addSubview:self.settingsGatewayVoicePopup];
 
     self.settingsGatewayPrewarmButton = [self buttonWithTitle:@"预热局域网语音包"
-                                                        frame:NSMakeRect(830, 88, 166, 32)
+                                                        frame:NSMakeRect(830, 140, 166, 32)
                                                        action:@selector(prewarmGatewayVoicePack)];
     [gatewayCard addSubview:self.settingsGatewayPrewarmButton];
+
+    [gatewayCard addSubview:[self labelWithText:@"语速"
+                                         frame:NSMakeRect(20, 100, 40, 22)
+                                          font:[NSFont systemFontOfSize:14]
+                                         color:YWDText()]];
+    self.settingsGatewayRateSlider =
+        [self settingsSliderWithFrame:NSMakeRect(130, 96, 300, 24)
+                                  min:100
+                                  max:220
+                                value:_settings.speechRate
+                                  tag:7];
+    [gatewayCard addSubview:self.settingsGatewayRateSlider];
+    self.settingsGatewayRateValue =
+        [self labelWithText:@""
+                      frame:NSMakeRect(450, 96, 300, 22)
+                       font:[NSFont monospacedSystemFontOfSize:13 weight:NSFontWeightMedium]
+                      color:YWDDim()];
+    [gatewayCard addSubview:self.settingsGatewayRateValue];
+    [gatewayCard addSubview:[self labelWithText:@"音高：网关不支持（不生效）"
+                                         frame:NSMakeRect(760, 96, 236, 22)
+                                          font:[NSFont systemFontOfSize:12]
+                                         color:YWDDim()]];
 
     self.settingsGatewayStatus = [self labelWithText:@""
                                                frame:NSMakeRect(20, 52, 976, 30)
@@ -790,7 +830,7 @@ struct LessonRef {
     [gatewayCard addSubview:self.settingsGatewayStatus];
 
     [gatewayCard addSubview:[self labelWithText:
-        @"网关音频按当前语速合成（音高对网关不生效）；启用后未缓存的词条会在局域网内实时请求，失败自动回退本地。"
+        @"语速与“语音→语速”共用，按 duration_factor 换算（113→1.28 更慢，145→1.00）；音高不生效；未缓存词条实时请求，失败回退本地。"
                                               frame:NSMakeRect(20, 16, 976, 20)
                                                font:[NSFont systemFontOfSize:12]
                                               color:YWDDim()]];
