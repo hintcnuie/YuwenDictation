@@ -225,6 +225,7 @@ python3 scripts/tts_gateway_probe.py --prewarm --dry-run
 - **服务端缓存未随 worker 版本失效**：`cache=true` 可能命中旧 worker 生成的音频（本轮 `cache=false` 重新合成与缓存样本存在差异）。App 预热改用 `--fresh` 绕过；网关侧建议加 `CACHE_VERSION`/worker hash 或更新后清空 `cache/`（#151）。
 - 旧 Kokoro ID `girl_9y` 返回 **404**；App 已切换到新 IndexTTS 音色，默认 `girl_real`。
 - App 真实网关自测：健康探测 + `girl_real` 合成 + WAV 大小检查通过（详见测试记录）。
+- 全量预热（`--fresh`，girl_real，rate 113/pitch 37）：220/220 成功、0 失败，平均 2.15s/词。
 
 ## 5. 限制与注意
 
