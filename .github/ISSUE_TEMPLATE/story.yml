@@ -1,0 +1,48 @@
+name: User Story（用户故事）
+description: 一个面向用户/家长的可验收能力，下挂多个 Task
+title: "US-2-XX "
+labels: ["type:story"]
+body:
+  - type: input
+    id: parent
+    attributes:
+      label: Parent epic
+      description: 所属 Epic 的 Issue 编号
+      placeholder: "#66"
+    validations:
+      required: true
+  - type: textarea
+    id: background
+    attributes:
+      label: 背景
+      description: 为什么需要这个 Story；相关诊断/文档/上一版限制
+    validations:
+      required: true
+  - type: textarea
+    id: story
+    attributes:
+      label: 用户故事
+      placeholder: "作为……，我希望……，以便……"
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收标准
+      placeholder: "- [ ] ..."
+    validations:
+      required: true
+  - type: textarea
+    id: tasks
+    attributes:
+      label: Tasks
+      description: 子任务 Issue 列表（创建后回填 #编号）
+      placeholder: "- [ ] #123 ..."
+    validations:
+      required: false
+  - type: textarea
+    id: deps
+    attributes:
+      label: 依赖 / 风险
+    validations:
+      required: false
