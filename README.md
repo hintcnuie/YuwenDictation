@@ -51,11 +51,12 @@
 - [GitHub 协作与看板规则](docs/05-GitHub协作与看板.md)
 - [MVP-1 实现说明（拍照自动评分版）](docs/06-MVP1-实现说明.md)
 - [EdgeTTS 预生成（可选，离线播放）](docs/07-EdgeTTS预生成.md)
+- [UI 与听写体验升级（浅蓝主题/吉祥物/拼音/听写纸信息栏）](docs/08-UI与听写体验升级.md)
+- [设置页（语音/音量/专注模式/数据）](docs/09-设置页.md)
 - [局域网 TTS 网关（可选语音源）](docs/10-局域网TTS网关.md)
 - [MVP-2 规划（Epic → Story → Task）](docs/11-MVP2规划.md)
 - [本轮开发纪要（2026-11-30）](docs/12-本轮开发纪要.md)
-- [UI 与听写体验升级（浅蓝主题/吉祥物/拼音/听写纸信息栏）](docs/08-UI与听写体验升级.md)
-- [设置页（语音/音量/专注模式/数据）](docs/09-设置页.md)
+- [macOS 打包（DMG/ZIP/签名）](docs/13-macOS打包.md)
 - [Issue 映射](docs/github-issue-map.md)
 - [测试记录与覆盖率](docs/测试记录与覆盖率.md)
 
@@ -83,6 +84,14 @@ ctest --test-dir build/core-only --output-on-failure
 ```
 
 GitHub Actions：`.github/workflows/windows-core.yml` 在 `windows-2022` 编译并运行 `core_tests`；`.github/workflows/macos.yml` 构建 App 并运行 core_tests + ui-smoke。
+
+### 打包（DMG / ZIP）
+
+```bash
+./scripts/package_macos.sh
+```
+
+默认 Release + Universal（Intel/Apple Silicon），产物在 `build/package/`，包含 DMG、ZIP 和 SHA256 校验和。详见 [macOS 打包](docs/13-macOS打包.md)。
 
 ### 测试
 
