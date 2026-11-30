@@ -6,6 +6,8 @@
 
 @property (nonatomic) BOOL musicEnabled;
 @property (nonatomic) BOOL sfxEnabled;
+@property (nonatomic) double bgmVolume;
+@property (nonatomic) double sfxVolume;
 
 - (instancetype)initWithDirectory:(NSString*)directory;
 - (void)playBGM;

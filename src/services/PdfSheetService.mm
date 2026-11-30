@@ -30,6 +30,10 @@
         NSFontAttributeName: [NSFont systemFontOfSize:10],
         NSForegroundColorAttributeName: [NSColor colorWithWhite:0.5 alpha:1.0],
     };
+    NSDictionary* infoAttrs = @{
+        NSFontAttributeName: [NSFont systemFontOfSize:13],
+        NSForegroundColorAttributeName: [NSColor colorWithWhite:0.2 alpha:1.0],
+    };
 
     [self.sheetTitle ?: @"汉字探险 · 听写纸"
         drawAtPoint:NSMakePoint(50, 790)
@@ -37,13 +41,16 @@
     [self.sheetSubtitle ?: @""
         drawAtPoint:NSMakePoint(50, 762)
      withAttributes:subAttrs];
+    [@"姓名：____________    班级：____________    课时：____________"
+        drawAtPoint:NSMakePoint(50, 734)
+     withAttributes:infoAttrs];
     [@"每行写一个词语 · 请用正上方视角拍照"
-        drawAtPoint:NSMakePoint(50, 742)
+        drawAtPoint:NSMakePoint(50, 708)
      withAttributes:subAttrs];
 
     const NSInteger rows = MIN(MAX(self.wordCount, 1), 15);
     for (NSInteger i = 0; i < rows; ++i) {
-        const CGFloat y = 710 - i * 42;
+        const CGFloat y = 674 - i * 41;
         NSString* num = [NSString stringWithFormat:@"%ld", (long)(i + 1)];
         [num drawAtPoint:NSMakePoint(50, y - 18) withAttributes:numAttrs];
 
