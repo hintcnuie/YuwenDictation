@@ -28,7 +28,7 @@
 | 听写纸 | 额外打印；HP LaserJet MFP M132snw（192.168.50.40），A4 |
 | 拍照 | 本机摄像头选择 + 图片导入；自动方向纠正 + 手动旋转；macOS 先行，Windows 下个 MVP；iPhone 连续互通现在支持，Android 后续 |
 | 视觉模型 | 精准优先：Qwen3-VL-8B 复核 + 4B 快速兜底 + Apple Vision 快筛；先快后准 |
-| 语音 | 本机 Tingting 离线默认；EdgeTTS 童声（小艺/云夏/晓晓）“按钮联网预热、听写离线播放”；可选家庭局域网 `tts-gateway`（Kokoro 童声，仅局域网、用户显式启用）；Beezee TTS 后续评估 |
+| 语音 | 本机 Tingting 离线默认；EdgeTTS 童声（小艺/云夏/晓晓）“按钮联网预热、听写离线播放”；可选家庭局域网 `tts-gateway`（IndexTTS 真人童声，仅局域网、用户显式启用）；Beezee TTS 后续评估 |
 | 游戏化 | 首发皮肤“方块探险者”；闯关、三星、XP、能量币、原创/CC0 音频；非暴力、无广告/内购/抽卡 |
 | 数据 | 图片默认保留，不自动删除；支持手动删除 |
 

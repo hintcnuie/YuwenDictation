@@ -9,15 +9,16 @@ Examples:
     python3 scripts/tts_gateway_probe.py --health
     python3 scripts/tts_gateway_probe.py --voices
     python3 scripts/tts_gateway_probe.py --text 奇观 --out /tmp/qiguan.wav
-    python3 scripts/tts_gateway_probe.py --prewarm --voice girl_9y
+    python3 scripts/tts_gateway_probe.py --prewarm --voice girl_real
     python3 scripts/tts_gateway_probe.py --prewarm --unit 1 --limit 5 \
         --cache /tmp/ywd-gateway-cache
 
 Cache keys must match TtsService +gatewayCacheKeyForWord:voice:rate:pitch:
     fnv1a64("<word>|Gateway-<voice>|<rate>|<pitch>").wav
 The app defaults to rate 145 / pitch 48; pass --key-rate/--key-pitch if the
-app settings differ. Kokoro voices do not support pitch, but pitch stays in
-the key to match the app's lookup exactly.
+app settings differ. IndexTTS voices do not support pitch, but pitch stays in
+the key to match the app's lookup exactly. Current voices (2026-11-30):
+girl_real (default), boy_hero, girl_jie, hero_boy, news_f, villain_m.
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ FNV_PRIME = 1099511628211
 MASK64 = (1 << 64) - 1
 
 DEFAULT_BASE = "http://192.168.50.249:8080"
-DEFAULT_VOICE = "girl_9y"
+DEFAULT_VOICE = "girl_real"
 
 
 def fnv1a64(text: str) -> str:
@@ -193,7 +194,7 @@ def main() -> int:
     parser.add_argument("--base-url", default=os.environ.get("TTS_GATEWAY_URL", DEFAULT_BASE),
                         help=f"gateway base URL (default {DEFAULT_BASE})")
     parser.add_argument("--voice", default=DEFAULT_VOICE,
-                        help="gateway voice id (default girl_9y)")
+                        help="gateway voice id (default girl_real)")
     parser.add_argument("--timeout", type=float, default=60.0,
                         help="per-request timeout seconds (default 60)")
     parser.add_argument("--health", action="store_true", help="print GET /health")

@@ -301,21 +301,24 @@ void testTtsCacheKeys() {
                                      rate:145 pitch:48] isEqualToString:xiaoyi],
           "tts unknown profile falls back to xiaoyi key");
 
-    NSString* gatewayGirl = [TtsService gatewayCacheKeyForWord:@"奇观" voice:@"girl_9y"
+    NSString* gatewayGirl = [TtsService gatewayCacheKeyForWord:@"奇观" voice:@"girl_real"
                                                           rate:145 pitch:48];
-    NSString* gatewayBoy = [TtsService gatewayCacheKeyForWord:@"奇观" voice:@"boy_8y"
+    NSString* gatewayBoy = [TtsService gatewayCacheKeyForWord:@"奇观" voice:@"boy_hero"
                                                          rate:145 pitch:48];
-    NSString* gatewayNarrator = [TtsService gatewayCacheKeyForWord:@"奇观" voice:@"narrator_f"
-                                                              rate:145 pitch:48];
-    check([gatewayGirl isEqualToString:@"bb1c78807ef0e3e7"],
-          "tts gateway girl_9y cache key matches probe script");
-    check([gatewayBoy isEqualToString:@"56f48b4315ee7d34"],
-          "tts gateway boy_8y cache key matches probe script");
-    check([gatewayNarrator isEqualToString:@"18cf654107fc86f8"],
-          "tts gateway narrator_f cache key matches probe script");
+    NSString* gatewayNews = [TtsService gatewayCacheKeyForWord:@"奇观" voice:@"news_f"
+                                                          rate:145 pitch:48];
+    check([gatewayGirl isEqualToString:@"09a12079b9765f5d"],
+          "tts gateway girl_real cache key matches probe script");
+    check([gatewayBoy isEqualToString:@"9e7bc3997617e289"],
+          "tts gateway boy_hero cache key matches probe script");
+    check([gatewayNews isEqualToString:@"4eb80e008861639a"],
+          "tts gateway news_f cache key matches probe script");
     check([[TtsService gatewayCacheKeyForWord:@"奇观" voice:@"  "
                                         rate:145 pitch:48] isEqualToString:gatewayGirl],
-          "tts empty gateway voice falls back to girl_9y key");
+          "tts empty gateway voice falls back to girl_real key");
+    check([[TtsService gatewayCacheKeyForWord:@"奇观" voice:@"girl_9y"
+                                        rate:145 pitch:48] isEqualToString:gatewayGirl],
+          "tts legacy Kokoro voice migrates to girl_real key");
     check(![gatewayGirl isEqualToString:xiaoyi] &&
               ![gatewayGirl isEqualToString:local],
           "tts gateway keys never collide with Edge or local keys");
@@ -362,9 +365,9 @@ void testTtsCacheSelection() {
 
     tts.cacheEnabled = YES;
     tts.gatewayBaseURL = @"";
-    tts.gatewayVoice = @"girl_9y";
+    tts.gatewayVoice = @"girl_real";
     tts.gatewayEnabled = YES;
-    NSString* gatewayKey = [TtsService gatewayCacheKeyForWord:@"奇观" voice:@"girl_9y"
+    NSString* gatewayKey = [TtsService gatewayCacheKeyForWord:@"奇观" voice:@"girl_real"
                                                          rate:145 pitch:48];
     NSString* gatewayPath = [dir stringByAppendingPathComponent:
                                        [gatewayKey stringByAppendingString:@".wav"]];
@@ -372,7 +375,7 @@ void testTtsCacheSelection() {
     picked = [tts prepareWord:@"奇观" error:&error];
     check([picked isEqualToString:gatewayPath],
           "tts prefers prewarmed gateway clip over Edge");
-    tts.gatewayVoice = @"boy_8y";
+    tts.gatewayVoice = @"boy_hero";
     picked = [tts prepareWord:@"奇观" error:&error];
     check([picked isEqualToString:yunxiaPath],
           "tts gateway voice isolation falls back to Edge");
@@ -392,7 +395,7 @@ void testGatewayLive() {
     TtsService* tts = [[TtsService alloc] initWithDirectory:dir];
     tts.gatewayEnabled = YES;
     tts.gatewayBaseURL = [NSString stringWithUTF8String:env];
-    tts.gatewayVoice = @"girl_9y";
+    tts.gatewayVoice = @"girl_real";
 
     NSString* summary = nil;
     NSError* error = nil;
@@ -564,7 +567,7 @@ void testSettings() {
     check(!defaults.lanTtsEnabled, "settings default LAN TTS off");
     check([defaults.lanTtsBaseURL isEqualToString:YWDGatewayDefaultBaseURL()],
           "settings default LAN TTS address");
-    check([defaults.lanTtsVoice isEqualToString:@"girl_9y"],
+    check([defaults.lanTtsVoice isEqualToString:@"girl_real"],
           "settings default LAN TTS voice");
     check([defaults.theme isEqualToString:@"light-blue"], "settings default theme");
 
@@ -579,7 +582,7 @@ void testSettings() {
     defaults.ttsProxy = @"  127.0.0.1:9098  ";
     defaults.lanTtsEnabled = YES;
     defaults.lanTtsBaseURL = @"  192.168.50.249:8080/  ";
-    defaults.lanTtsVoice = @"boy_8y";
+    defaults.lanTtsVoice = @"boy_hero";
     NSError* error = nil;
     check([store saveSettings:defaults error:&error], "settings save succeeds");
     AppSettings* loaded = [store loadSettings];
@@ -597,19 +600,19 @@ void testSettings() {
     check(loaded.lanTtsEnabled, "settings persists LAN TTS enabled");
     check([loaded.lanTtsBaseURL isEqualToString:@"192.168.50.249:8080"],
           "settings trims LAN TTS address trailing slash");
-    check([loaded.lanTtsVoice isEqualToString:@"boy_8y"],
+    check([loaded.lanTtsVoice isEqualToString:@"boy_hero"],
           "settings persists LAN TTS voice");
 
     defaults.lanTtsVoice = @"   ";
     defaults.lanTtsBaseURL = @"";
     check([store saveSettings:defaults error:&error], "settings saves blank LAN TTS fields");
     AppSettings* blankGateway = [store loadSettings];
-    check([blankGateway.lanTtsVoice isEqualToString:@"girl_9y"],
+    check([blankGateway.lanTtsVoice isEqualToString:@"girl_real"],
           "settings normalizes blank LAN TTS voice");
     check(blankGateway.lanTtsBaseURL.length == 0,
           "settings keeps deliberately blank LAN TTS address");
     defaults.lanTtsBaseURL = YWDGatewayDefaultBaseURL();
-    defaults.lanTtsVoice = @"boy_8y";
+    defaults.lanTtsVoice = @"boy_hero";
 
     defaults.voiceProfile = @"yunxia";
     defaults.ttsProxy = @"";

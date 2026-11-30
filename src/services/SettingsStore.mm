@@ -25,7 +25,7 @@
         _ttsProxy = @"";
         _lanTtsEnabled = NO;
         _lanTtsBaseURL = YWDGatewayDefaultBaseURL();
-        _lanTtsVoice = @"girl_9y";
+        _lanTtsVoice = @"girl_real";
         _theme = @"light-blue";
     }
     return self;
@@ -157,7 +157,7 @@
         @"ttsProxy": settings.ttsProxy ?: @"",
         @"lanTtsEnabled": @(settings.lanTtsEnabled),
         @"lanTtsBaseURL": settings.lanTtsBaseURL ?: @"",
-        @"lanTtsVoice": settings.lanTtsVoice ?: @"girl_9y",
+        @"lanTtsVoice": settings.lanTtsVoice ?: @"girl_real",
         @"theme": settings.theme ?: @"light-blue",
     };
     NSData* data = [NSJSONSerialization dataWithJSONObject:dict

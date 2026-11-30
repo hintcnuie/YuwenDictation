@@ -17,7 +17,7 @@
 // the local Tingting voice. Disabled by default to keep the app offline.
 @property (nonatomic) BOOL gatewayEnabled;
 @property (nonatomic, copy) NSString* gatewayBaseURL;  // e.g. http://192.168.50.249:8080
-@property (nonatomic, copy) NSString* gatewayVoice;    // girl_9y / boy_8y / ...
+@property (nonatomic, copy) NSString* gatewayVoice;    // e.g. girl_real / boy_hero / girl_jie (IndexTTS)
 @property (nonatomic) NSTimeInterval gatewayTimeout;   // seconds, default 12
 
 - (instancetype)initWithDirectory:(NSString*)directory;

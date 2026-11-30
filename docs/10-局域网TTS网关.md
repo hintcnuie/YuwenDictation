@@ -8,9 +8,11 @@
 | 约束 | 只访问家庭局域网内自建服务，不经过外网；连不上时自动回退 EdgeTTS 缓存 / 本机 Tingting |
 | 运行时 | 启用后，`TtsService.prepareWord` 优先查网关缓存，未命中时在局域网内实时合成 |
 
-## 1. 服务接口（2026-11-30 实测）
+## 1. 服务接口（2026-11-30 晚间实测）
 
-服务为 FastAPI/uvicorn，引擎为 Kokoro-82M-v1.1-zh（CPU），另有 mock 引擎与未启动的 IndexTTS。
+> **服务已更新**：网关从 Kokoro 切换为 **IndexTTS-2.5（CUDA，bf16）**。
+> 旧的 Kokoro 逻辑音色（`girl_9y`、`boy_8y`、`narrator_f` 等）现在返回 404；
+> App 已改为 `girl_real` / `boy_hero` / `girl_jie` 等新音色。历史诊断见 §6。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
@@ -31,11 +33,14 @@ curl -s http://192.168.50.249:8080/health
 实测返回：
 
 ```json
-{"ok":true,"uptime_s":17478.1,"host":"0.0.0.0","port":8080,
- "engines":{"mock":{"available":true},"kokoro":{"available":true,"device":"cpu"},
-            "indextts":{"available":false,"reason":"worker 未启动（http://127.0.0.1:7860）"}},
- "voices":11}
+{"ok":true,"uptime_s":6113.5,"host":"0.0.0.0","port":8080,
+ "engines":{"mock":{"available":true},
+            "indextts":{"available":true,"engine":"indextts","version":"2.5",
+                        "device":"cuda","bf16":true}},
+ "voices":7}
 ```
+
+当前没有 Kokoro 引擎；IndexTTS worker 已在 `127.0.0.1:7860` 运行。
 
 ### 1.2 音色
 
@@ -43,27 +48,25 @@ curl -s http://192.168.50.249:8080/health
 curl -s http://192.168.50.249:8080/voices
 ```
 
-可用 Kokoro 音色（`enabled=true`）：
+当前可用音色（全部 IndexTTS，`enabled=true`；`mock_tone` 除外）：
 
-| id | engine_voice | 说明 |
-|---|---|---|
-| `girl_9y` | `zf_xiaoyi` | 9~11 岁女童，默认（对应 Edge 小艺） |
-| `boy_8y` | `zm_yunxia` | 8~10 岁男童（对应 Edge 云夏） |
-| `girl_6y` | `zf_xiaobei` | 6~8 岁女童 |
-| `girl_12y` | `zf_xiaoni` | 12 岁女生 |
-| `boy_12y` | `zm_yunxi` | 11~13 岁男生 |
-| `narrator_f` | `zf_xiaoxiao` | 旁白·温柔女声 |
-| `narrator_m` | `zm_yunjian` | 旁白·稳重男声 |
-| `teacher_f` | `zf_xiaoxiao` | 老师·讲解腔 |
+| id | engine_voice | App 显示名 | 说明 |
+|---|---|---|---|
+| `girl_real` | `girl_real.wav` | 小真·真人女童 | 真人小女孩童声，语气稳；App 默认 |
+| `boy_hero` | `boy_hero.wav` | 小勇·真人男童 | 真人小男孩童声，正义感强，短句有力 |
+| `girl_jie` | `girl_jie.wav` | 小姐姐·真人女童 | 真人“小孩姐”童声，更俏、语速偏快 |
+| `hero_boy` | `hero_boy.wav` | 主角男童（实验） | 克隆自合成种子，音色偏电，建议与 boy_hero 对比 |
+| `news_f` | `news_f.wav` | 新闻女声 | 真人新闻主播女声，播报腔，适合科普旁白 |
+| `villain_m` | `villain_m.wav` | 低沉男声 | 真人男声，纪录片旁白，低沉阴森 |
 
-`mock_tone` 是测试音（非真实语音），IndexTTS 克隆音色 `hero_boy` / `villain_m` 默认关闭，均未放进 App 设置。
+`mock_tone` 是测试音（非真实语音），不放进 App 设置。旧的 Kokoro 音色 ID 已全部失效（404）。
 
 ### 1.3 单条合成
 
 ```bash
 curl -s -X POST http://192.168.50.249:8080/tts \
   -H 'Content-Type: application/json' \
-  -d '{"text":"你好，汉字探险","voice":"girl_9y","speed":1.0,"lang":"ZH","cache":true}' \
+  -d '{"text":"你好，汉字探险","voice":"girl_real","speed":1.0,"lang":"ZH","cache":true}' \
   -o /tmp/tts.wav
 ```
 
@@ -72,21 +75,21 @@ curl -s -X POST http://192.168.50.249:8080/tts \
 | 字段 | 默认 | 说明 |
 |---|---|---|
 | `text` | 必填 | 要合成的文本 |
-| `voice` | `narrator_f` | 逻辑音色 id |
+| `voice` | `boy_hero` | 逻辑音色 id（App 默认 `girl_real`） |
 | `speed` | `1.0` | 0.5–2.0 |
 | `duration_factor` | `1.0` | 仅 IndexTTS |
 | `emotion` | 无 | 仅 IndexTTS |
 | `lang` | `ZH` | 语言 |
 | `cache` | `true` | 服务端缓存 |
 
-响应头：`x-engine`、`x-voice`、`x-duration`、`x-cached`（0/1）。实测首次约 2.7–4.6 秒，命中服务端缓存约 0.09 秒。
+响应头：`x-engine`、`x-voice`、`x-duration`、`x-cached`（0/1）。IndexTTS 短词首次约 **2.5 秒**（GPU），命中服务端缓存约 **0.12 秒**。
 
 ### 1.4 OpenAI 兼容入口
 
 ```bash
 curl -s -X POST http://192.168.50.249:8080/v1/audio/speech \
   -H 'Content-Type: application/json' \
-  -d '{"input":"听写开始","voice":"boy_8y","response_format":"wav"}' \
+  -d '{"input":"听写开始","voice":"girl_real","response_format":"wav"}' \
   -o /tmp/tts-openai.wav
 ```
 
@@ -95,8 +98,8 @@ curl -s -X POST http://192.168.50.249:8080/v1/audio/speech \
 ```bash
 curl -s -X POST http://192.168.50.249:8080/tts/batch \
   -H 'Content-Type: application/json' \
-  -d '{"items":[{"id":"a","text":"奇观。","voice":"girl_9y"},
-                {"id":"b","text":"农历。","voice":"boy_8y"}]}'
+  -d '{"items":[{"id":"a","text":"奇观。","voice":"girl_real"},
+                {"id":"b","text":"农历。","voice":"boy_hero"}]}'
 # {"task_id":"...","status":"queued","total":2,...}
 
 curl -s http://192.168.50.249:8080/tts/batch/<task_id>
@@ -128,7 +131,7 @@ EdgeTTS： FNV64("<词>|Edge-<Xiaoyi|Yunxia|Xiaoxiao>|<rate>|<pitch>").wav
 ```
 
 与 `scripts/tts_gateway_probe.py` 完全一致（参数 `--voice`、`--key-rate`、`--key-pitch`）。
-语速映射为网关 `speed = rate / 145`（限制在 0.5–2.0）；Kokoro 不支持音高，但音高仍参与缓存键以与 App 其它音源保持一致。
+语速映射为网关 `speed = rate / 145`（限制在 0.5–2.0）；网关/IndexTTS 不支持音高，但音高仍参与缓存键以与 App 其它音源保持一致。
 
 ### 2.3 设置项（`settings.json`）
 
@@ -136,7 +139,7 @@ EdgeTTS： FNV64("<词>|Edge-<Xiaoyi|Yunxia|Xiaoxiao>|<rate>|<pitch>").wav
 |---|---|---|
 | `lanTtsEnabled` | `false` | 启用局域网网关 |
 | `lanTtsBaseURL` | `http://192.168.50.249:8080` | 网关地址；保存时裁剪空白与末尾 `/` |
-| `lanTtsVoice` | `girl_9y` | 网关音色 id；空值归一化为 `girl_9y` |
+| `lanTtsVoice` | `girl_real` | 网关音色 id；空值归一化为 `girl_real` |
 
 设置页“本地（局域网内部）语音服务”卡片提供：启用开关、地址、`检测服务`（GET `/health` + `/voices`）、`试听语音`、音色下拉、`预热局域网语音包`、状态行。`试听语音` 用当前网关音色合成并播放“奇观”，即使网关未启用也可单独试听；音色/地址未保存时先按输入框内容生效。预热会为 220 个词条逐条请求，已缓存自动跳过，显示 `i/n` 失败数。
 
@@ -166,8 +169,8 @@ python3 scripts/tts_gateway_probe.py --voices
 # 单条试听
 python3 scripts/tts_gateway_probe.py --text 奇观 --out /tmp/qiguan.wav
 
-# 预热全部词条到 App 缓存（默认 girl_9y / rate 145 / pitch 48）
-python3 scripts/tts_gateway_probe.py --prewarm --voice girl_9y
+# 预热全部词条到 App 缓存（默认 girl_real / rate 145 / pitch 48）
+python3 scripts/tts_gateway_probe.py --prewarm --voice girl_real
 
 # 只试第一单元前 5 个词，输出到临时目录
 python3 scripts/tts_gateway_probe.py --prewarm --unit 1 --limit 5 \
@@ -185,7 +188,7 @@ python3 scripts/tts_gateway_probe.py --prewarm --dry-run
 | 参数 | 默认 | 说明 |
 |---|---|---|
 | `--base-url` | `http://192.168.50.249:8080` | 网关地址 |
-| `--voice` | `girl_9y` | 网关音色 id |
+| `--voice` | `girl_real` | 网关音色 id |
 | `--text` / `--out` | 无 / `/tmp/tts-gateway-probe.wav` | 单条合成 |
 | `--prewarm` | 关 | 按词语表预热缓存 |
 | `--data` | `data/小学语文词语表.json` | 词语表 |
@@ -198,6 +201,8 @@ python3 scripts/tts_gateway_probe.py --prewarm --dry-run
 
 ## 4. 测试记录（2026-11-30）
 
+### 4.0 上午（Kokoro 时期，历史）
+
 - `GET /health`：`ok=true`，kokoro 可用，`voices=11`。
 - `GET /voices`：9 个 `enabled`（8 个 Kokoro + mock_tone），2 个 IndexTTS 关闭。
 - `POST /tts`（girl_9y / 「你好，汉字探险」）：200，`audio/wav`，24 kHz/16-bit/单声道，128444 字节，首次 4.6 秒。
@@ -208,17 +213,30 @@ python3 scripts/tts_gateway_probe.py --prewarm --dry-run
 - `scripts/tts_gateway_probe.py --prewarm --unit 1 --limit 3`：3/3 成功，缓存键与 C++ 一致（`奇观 → bb1c78807ef0e3e7.wav`）。
 - 全量预热（boy_8y，rate 145 / pitch 48）：220/220 成功、0 失败，单条约 0.3–0.4 秒；`afinfo` 验证产物为 24000 Hz / Int16 / 单声道 WAV，可被 `AVAudioPlayer` 播放。
 
+### 4.1 晚间更新：IndexTTS-2.5 上线（当前状态）
+
+- `GET /health`：`indextts.available=true`，`version=2.5`，`device=cuda`，`bf16=true`；引擎仅 `indextts` + `mock`，Kokoro 已移除；`voices=7`。
+- `GET /voices`：6 个 IndexTTS 音色（`girl_real`、`boy_hero`、`girl_jie`、`hero_boy`、`news_f`、`villain_m`）+ `mock_tone`，全部 enabled。
+- `POST /tts`（`speed=0.78`，文本「奇观。」）：全部 6 个音色返回 200、24 kHz/16-bit/单声道 WAV；时长 1.12–1.79 秒。
+  - `girl_real` 1.347 s / 64688 B；`boy_hero` 1.428 s / 68590 B；`girl_jie` 1.428 s；`news_f` 1.474 s；`villain_m` 1.788 s；`hero_boy` 1.115 s。
+- 单条首次约 2.5 秒（GPU），服务端缓存命中约 0.12 秒（`x-cached: 1`）。
+- 旧 Kokoro ID `girl_9y` 返回 **404**；App 已切换到新 IndexTTS 音色，默认 `girl_real`。
+- App 真实网关自测：健康探测 + `girl_real` 合成 + WAV 大小检查通过（详见测试记录）。
+
 ## 5. 限制与注意
 
 - 网关是 DHCP 地址；IP 变化后需在设置页更新地址，或为 Windows 主机配置路由器静态租约。
-- Kokoro 不支持音高；调音高只会改变缓存键，不会改变网关音频。
+- 网关不支持音高；调音高只会改变缓存键，不会改变网关音频。
 - 网关关闭或断网时回退 EdgeTTS/本机 Tingting；连续失败后熔断 60 秒。
 - `试听语音` 只走网关：失败时提示错误而不回退 Edge/本机，避免听到的音色与标签不符。
-- IndexTTS 引擎当前未启动；App 只展示 Kokoro 音色，自定义音色可在下拉中自动追加。
-- 网关首次合成（冷启动）约 2–5 秒/词；建议先在设置页预热，再让孩子听写。
+- IndexTTS 已启动（CUDA）；旧 Kokoro 缓存文件（`Gateway-boy_8y` 等）不再被读取，可手动清理。
+- 旧设置中的 Kokoro 音色 ID 会自动迁移：`girl_*`→`girl_real`，`boy_*`→`boy_hero`，`narrator_f`/`teacher_f`→`news_f`，`narrator_m`→`villain_m`，无需手改 JSON。
+- IndexTTS 短词合成约 2–3 秒/词；建议先在设置页预热，再让孩子听写。
 - 音频仅在本机与家庭局域网内传输，不经过外网；服务端缓存位于 Windows 主机 `tts-gateway/out/`。
 
-## 6. 音质诊断与调优（2026-11-30）
+## 6. 音质诊断与调优（Kokoro 时期，2026-11-30 白天）
+
+> **历史记录**：本节诊断的是白天 Kokoro 快线状态。晚间 IndexTTS-2.5 已上线（见 §4.1），6.2 的根因已解除；保留作为调优与网关修正的历史依据。§6.3 的编号音色问题仅适用于 Kokoro v1.1-zh，当前服务已不再提供 Kokoro。
 
 ### 6.1 App 调用是否符合接口
 

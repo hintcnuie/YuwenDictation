@@ -162,7 +162,7 @@ NSData* syncHTTP(NSString* urlString, NSString* method, NSData* body,
         _voiceProfile = @"xiaoyi";
         _gatewayEnabled = NO;
         _gatewayBaseURL = YWDGatewayDefaultBaseURL();
-        _gatewayVoice = @"girl_9y";
+        _gatewayVoice = @"girl_real";
         _gatewayTimeout = 12.0;
         [[NSFileManager defaultManager] createDirectoryAtPath:directory
                                   withIntermediateDirectories:YES
