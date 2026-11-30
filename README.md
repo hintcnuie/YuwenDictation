@@ -2,7 +2,7 @@
 
 > 一个人教版四年级上册的汉字听写闯关游戏：孩子选关卡 → 看 C++ 任务简报 → 点“运行” → 听儿童化语音写词 → 家长勾选 → 三星/经验/能量币结算 → 错词复习。
 >
-> 当前阶段：**MVP-1 已实现（拍照自动评分版）；MVP-2 规划完成，语音质量、拍照方向纠正、Windows core CI 已落地；PR #148 待人工 Review**。
+> 当前阶段：**MVP-1 已实现（拍照自动评分版）；MVP-2 语音/拍照方向/Windows core CI 已合并到 main（`98fda8c`）**。
 >
 > 本轮包含：地图 → C++ 任务简报 → 儿童语音听写（屏幕中央显示拼音）→ 打印听写纸（姓名/班级/课时）→ 拍照/导入 → Apple Vision 本地 OCR → 对齐评分 → 家长确认 → 三星/XP/能量币结算 → 错词复习；全流程为浅蓝科技配色，左上角小葵吉祥物会随场景给出提示。
 
@@ -16,9 +16,9 @@
 - MVP-1：13 个用户故事 + 32 个开发任务（含“拍照自动评分” #43 / #44–#48，以及视觉/听写体验升级 #50 / #51–#55），见 [Issue 映射](docs/github-issue-map.md)
 - 已实现：地图/简报/听写/拍照评分/结算/错词复习/PDF 听写纸；视觉升级详见 [UI 与听写体验升级](docs/08-UI与听写体验升级.md)
 - 设置页：`T-M1-018`（#38）已实现，详见 [设置页](docs/09-设置页.md)
-- 当前分支：`feat/114-windows-core-ci`（PR [#148](https://github.com/hintcnuie/YuwenDictation/pull/148)，stacked on `feat/62-vocab-labels`）；包含 LAN IndexTTS、拍照方向、Windows core CI 与 MVP-2 规划
+- 当前分支：`main`（合并提交 `98fda8c`）；此前 `feat/114-windows-core-ci`/PR [#148](https://github.com/hintcnuie/YuwenDictation/pull/148) 已合并
 - MVP-2：5 个 Epic / 20 个 Story / 57+ Task，见 [MVP-2 规划](docs/11-MVP2规划.md) 与 Issue #66–#151
-- CI：Windows core（`windows-2022`）与 macOS（构建 + core_tests + ui-smoke）均已通过
+- CI：Windows core（`windows-2022`）通过；macOS 本地构建 + core_tests + ui-smoke 通过，Actions macOS 队列较慢
 - 已 Done：`T-M1-001 初始化仓库与工程骨架`（#1）
 
 ## 最近进展（2026-11-30）
