@@ -22,5 +22,8 @@ jobs:
       - name: Core tests
         run: ctest --test-dir build/macos-debug -R core_tests --output-on-failure
 
+      - name: Platform tests
+        run: ctest --test-dir build/macos-debug -R platform_tests --output-on-failure
+
       - name: UI smoke
         run: ./build/macos-debug/yuwen_dictation.app/Contents/MacOS/yuwen_dictation --ui-smoke

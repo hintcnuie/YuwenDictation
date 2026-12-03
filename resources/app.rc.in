@@ -1,0 +1,4 @@
+// Windows executable icon (generated from images/logo.png).
+// Configured by CMake so the .ico path is absolute (the RC compiler runs from
+// the build directory, not from resources/).
+IDI_ICON1 ICON "@YWD_QT_ICON@"
