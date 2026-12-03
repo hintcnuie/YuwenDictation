@@ -36,6 +36,29 @@
         "YWD_CORE_ONLY": "ON",
         "CMAKE_CONFIGURATION_TYPES": "Debug"
       }
+    },
+    {
+      "name": "qt-debug",
+      "displayName": "Qt 6 Debug (macOS/Linux)",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build/qt-debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "YWD_QT_UI": "ON",
+        "CMAKE_PREFIX_PATH": "$env{HOME}/Qt/6.11.0/macos"
+      }
+    },
+    {
+      "name": "windows-qt",
+      "displayName": "Windows Qt 6 (Visual Studio)",
+      "generator": "Visual Studio 17 2022",
+      "architecture": "x64",
+      "binaryDir": "${sourceDir}/build/windows-qt",
+      "cacheVariables": {
+        "YWD_QT_UI": "ON",
+        "CMAKE_PREFIX_PATH": "C:/Qt/6.11.0/msvc2022_64"
+      }
     }
   ],
   "buildPresets": [
@@ -51,6 +74,20 @@
       "name": "windows-core",
       "configurePreset": "windows-core",
       "configuration": "Debug"
+    },
+    {
+      "name": "qt-debug",
+      "configurePreset": "qt-debug"
+    },
+    {
+      "name": "windows-qt",
+      "configurePreset": "windows-qt",
+      "configuration": "Debug"
+    },
+    {
+      "name": "windows-qt-release",
+      "configurePreset": "windows-qt",
+      "configuration": "Release"
     }
   ]
 }
