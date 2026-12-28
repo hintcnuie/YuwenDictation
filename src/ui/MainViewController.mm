@@ -2006,8 +2006,18 @@ struct LessonRef {
     _currentUnitName = unit.name;
     _currentLevelLabel = section.displayLabel();
     _currentLevelId = std::to_string(unit.unit) + "-" + std::to_string(ref.sectionIndex);
-    _currentWords = section.words;
-    _currentMetas = section.metas;
+    _currentWords.clear();
+    _currentMetas.clear();
+    for (std::size_t idx : section.practiceOrder()) {
+        _currentWords.push_back(section.words[idx]);
+        if (idx < section.metas.size()) {
+            _currentMetas.push_back(section.metas[idx]);
+        } else {
+            WordMeta fallback;
+            fallback.word = section.words[idx];
+            _currentMetas.push_back(fallback);
+        }
+    }
     _isReview = NO;
     [self showBriefing];
 }
@@ -2953,8 +2963,9 @@ struct LessonRef {
     for (const auto& [word, stat] : _profile.words) {
         if (stat.wrong > 0) errors.emplace_back(word, stat);
     }
-    std::sort(errors.begin(), errors.end(), [](const auto& a, const auto& b) {
-        return a.second.wrong > b.second.wrong;
+    const WordBook& book = _book;
+    std::stable_sort(errors.begin(), errors.end(), [&book](const auto& a, const auto& b) {
+        return reviewBefore(book, a.first, a.second, b.first, b.second);
     });
 
     NSScrollView* scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(24, 150, kWindowW - 48, 470)];
@@ -3016,8 +3027,9 @@ struct LessonRef {
     for (const auto& [word, stat] : _profile.words) {
         if (stat.wrong > 0) errors.emplace_back(word, stat);
     }
-    std::sort(errors.begin(), errors.end(), [](const auto& a, const auto& b) {
-        return a.second.wrong > b.second.wrong;
+    const WordBook& book = _book;
+    std::stable_sort(errors.begin(), errors.end(), [&book](const auto& a, const auto& b) {
+        return reviewBefore(book, a.first, a.second, b.first, b.second);
     });
     if (errors.empty()) {
         [self alert:@"还没有错词" message:@"先去闯一关，错词会自动进入这里。"];

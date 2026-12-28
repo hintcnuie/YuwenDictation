@@ -349,8 +349,18 @@ void MainWindow::startLevel(int flatIndex) {
     currentLevelLabel_ = section.displayLabel();
     currentLevelId_ =
         std::to_string(unit.unit) + "-" + std::to_string(ref.sectionIndex);
-    currentWords_ = section.words;
-    currentMetas_ = section.metas;
+    currentWords_.clear();
+    currentMetas_.clear();
+    for (std::size_t idx : section.practiceOrder()) {
+        currentWords_.push_back(section.words[idx]);
+        if (idx < section.metas.size()) {
+            currentMetas_.push_back(section.metas[idx]);
+        } else {
+            WordMeta fallback;
+            fallback.word = section.words[idx];
+            currentMetas_.push_back(std::move(fallback));
+        }
+    }
     isReview_ = false;
     showBriefing();
 }
@@ -769,8 +779,8 @@ void MainWindow::showErrors() {
     for (const auto& [word, stat] : profile_.words) {
         if (stat.wrong > 0) errors.emplace_back(word, stat);
     }
-    std::sort(errors.begin(), errors.end(), [](const auto& a, const auto& b) {
-        return a.second.wrong > b.second.wrong;
+    std::stable_sort(errors.begin(), errors.end(), [this](const auto& a, const auto& b) {
+        return reviewBefore(book_, a.first, a.second, b.first, b.second);
     });
 
     std::vector<ErrorEntry> entries;
@@ -801,8 +811,8 @@ void MainWindow::startReview() {
     for (const auto& [word, stat] : profile_.words) {
         if (stat.wrong > 0) errors.emplace_back(word, stat);
     }
-    std::sort(errors.begin(), errors.end(), [](const auto& a, const auto& b) {
-        return a.second.wrong > b.second.wrong;
+    std::stable_sort(errors.begin(), errors.end(), [this](const auto& a, const auto& b) {
+        return reviewBefore(book_, a.first, a.second, b.first, b.second);
     });
     if (errors.empty()) {
         QMessageBox::information(

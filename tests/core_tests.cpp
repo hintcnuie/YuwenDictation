@@ -7,6 +7,7 @@
 #include "BriefingCode.h"
 #include "Leitner.h"
 #include "MatchEngine.h"
+#include "Models.h"
 #include "ScoreRules.h"
 
 namespace {
@@ -162,6 +163,71 @@ void testBriefingCode() {
           "briefing empty count is zero");
 }
 
+void testFocusPriority() {
+    WordMeta normal;
+    normal.word = "奇观";
+    normal.difficulty = "中等";
+    normal.risk = "中";
+    WordMeta hard;
+    hard.word = "霎时";
+    hard.difficulty = "较难";
+    hard.risk = "高";
+    WordMeta riskOnly;
+    riskOnly.word = "模糊";
+    riskOnly.difficulty = "中等";
+    riskOnly.risk = "高";
+    WordMeta difficultyOnly;
+    difficultyOnly.word = "逐渐";
+    difficultyOnly.difficulty = "较难";
+    difficultyOnly.risk = "中";
+
+    check(isFocusWordMeta(hard), "focus: 较难+高");
+    check(isFocusWordMeta(riskOnly), "focus: risk 高");
+    check(isFocusWordMeta(difficultyOnly), "focus: difficulty 较难");
+    check(!isFocusWordMeta(normal), "normal word is not focus");
+
+    Section section;
+    section.words = {"奇观", "霎时", "据说", "模糊", "逐渐"};
+    section.metas = {normal, hard, normal, riskOnly, difficultyOnly};
+    check(section.focusWordCount() == std::size_t{3}, "section focus count");
+    const std::vector<std::size_t> expected = {1, 3, 4, 0, 2};
+    check(section.practiceOrder() == expected,
+          "practice order puts focus words first and keeps original order");
+
+    Section shortSection;
+    shortSection.words = {"甲", "乙"};
+    shortSection.metas = {hard};
+    check(shortSection.focusWordCount() == std::size_t{1},
+          "missing meta is treated as normal");
+    check(shortSection.practiceOrder() == std::vector<std::size_t>({0, 1}),
+          "short section order is safe");
+
+    WordBook book;
+    Unit unit;
+    unit.unit = 1;
+    unit.sections.push_back(section);
+    book.units.push_back(unit);
+    check(book.focusWordCount() == std::size_t{3}, "book focus count");
+    check(book.isFocusWord("霎时"), "book isFocusWord true");
+    check(!book.isFocusWord("奇观"), "book isFocusWord false");
+    check(!book.isFocusWord("不存在"), "book isFocusWord unknown word");
+
+    WordStat normalManyWrong;
+    normalManyWrong.wrong = 9;
+    WordStat focusFewWrong;
+    focusFewWrong.wrong = 1;
+    check(reviewBefore(book, "霎时", focusFewWrong, "奇观", normalManyWrong),
+          "review puts focus word before normal with more wrong");
+    check(!reviewBefore(book, "奇观", normalManyWrong, "霎时", focusFewWrong),
+          "review comparator is asymmetric");
+    WordStat normalMoreWrong;
+    normalMoreWrong.wrong = 5;
+    check(reviewBefore(book, "奇观", normalManyWrong, "据说", normalMoreWrong),
+          "review sorts normal words by wrong count");
+    check(!reviewBefore(book, "据说", normalMoreWrong, "奇观", normalManyWrong),
+          "review wrong count ties break consistently");
+}
+
 }  // namespace
 
 int main() {
@@ -176,6 +242,7 @@ int main() {
     testRewards();
     testLeitner();
     testBriefingCode();
+    testFocusPriority();
     if (failures != 0) {
         std::cerr << failures << " test(s) failed\n";
         return 1;
