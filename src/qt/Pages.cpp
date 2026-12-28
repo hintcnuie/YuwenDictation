@@ -114,7 +114,7 @@ MapPage::MapPage(const WordBook& book, const GameProfile& profile,
 
             auto* button = makeButton(
                 QStringLiteral("%1  ·  %2词  %3")
-                    .arg(toQ(section.label))
+                    .arg(toQ(section.displayLabel()))
                     .arg(section.words.size())
                     .arg(starsText(stars)),
                 stars > 0, stars == 0);

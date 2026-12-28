@@ -1977,7 +1977,7 @@ struct LessonRef {
             NSRect frame = NSMakeRect(20 + col * 320, 70 - row * 62, 300, 46);
 
             NSString* title = [NSString stringWithFormat:@"%@  ·  %lu词  %@",
-                                                        S(section.label),
+                                                        S(section.displayLabel()),
                                                         (unsigned long)section.words.size(),
                                                         starsText(stars)];
             NSButton* button = [self buttonWithTitle:title frame:frame action:@selector(lessonTapped:)];
@@ -2004,7 +2004,7 @@ struct LessonRef {
     const Unit& unit = _book.units[static_cast<std::size_t>(ref.unitIndex)];
     const Section& section = unit.sections[static_cast<std::size_t>(ref.sectionIndex)];
     _currentUnitName = unit.name;
-    _currentLevelLabel = section.label;
+    _currentLevelLabel = section.displayLabel();
     _currentLevelId = std::to_string(unit.unit) + "-" + std::to_string(ref.sectionIndex);
     _currentWords = section.words;
     _currentMetas = section.metas;

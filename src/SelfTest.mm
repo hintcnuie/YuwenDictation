@@ -51,11 +51,14 @@ void testData() {
         std::cerr << "data error: " << (error.localizedDescription.UTF8String ?: "") << "\n";
         return;
     }
-    check(book.units.size() == 5, "data has 5 units");
+    check(book.units.size() == 8, "data has 8 units");
     std::size_t sections = 0;
     for (const auto& u : book.units) sections += u.sections.size();
     check(sections == 21, "data has 21 sections");
     check(book.wordCount() == 220, "data has 220 words");
+    check(!book.units.empty() && !book.units[0].sections.empty() &&
+              book.units[0].sections[0].displayLabel() == "第1课：观潮",
+          "lesson display label includes title");
 
     const WordMeta* meta = book.metaFor("霎时");
     check(meta != nullptr, "meta found for 霎时");

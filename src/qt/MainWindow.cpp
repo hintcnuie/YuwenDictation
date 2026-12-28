@@ -346,7 +346,7 @@ void MainWindow::startLevel(int flatIndex) {
     const Section& section =
         unit.sections[static_cast<std::size_t>(ref.sectionIndex)];
     currentUnitName_ = unit.name;
-    currentLevelLabel_ = section.label;
+    currentLevelLabel_ = section.displayLabel();
     currentLevelId_ =
         std::to_string(unit.unit) + "-" + std::to_string(ref.sectionIndex);
     currentWords_ = section.words;
