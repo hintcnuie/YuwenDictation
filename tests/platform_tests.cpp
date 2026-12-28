@@ -222,7 +222,7 @@ void testWordBook() {
     WordBook book;
     std::string error;
     check(loadWordBook(dataDir, book, &error), "word book loads: " + error);
-    check(book.units.size() == std::size_t{5}, "word book has 5 units");
+    check(book.units.size() == std::size_t{8}, "word book has 8 units");
     std::size_t sections = 0;
     for (const Unit& unit : book.units) sections += unit.sections.size();
     check(sections == std::size_t{21}, "word book has 21 sections");
@@ -233,6 +233,12 @@ void testWordBook() {
     const WordMeta* meta = book.metaFor("奇观");
     check(meta != nullptr && !meta->analysis.empty(), "word meta for 奇观");
     check(book.units[0].sections[0].lessonNo == 1, "lesson_num parsed");
+    check(book.units[0].sections[0].title == "观潮", "section title parsed");
+    check(book.units[0].sections[0].displayLabel() == "第1课：观潮",
+          "lesson display label includes title");
+    const Section& yuandi = book.units[1].sections[3];
+    check(yuandi.title.empty(), "yuandi has no title");
+    check(yuandi.displayLabel() == yuandi.label, "yuandi display label unchanged");
     check(book.units[0].sections[0].words.size() ==
               book.units[0].sections[0].metas.size(),
           "section words/metas stay parallel");

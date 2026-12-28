@@ -15,10 +15,17 @@ struct WordMeta {
 
 struct Section {
     std::string label;
+    std::string title;  // 课文标题（如「观潮」），语文园地等为空
     std::string type;  // "lesson" or "yuandi"
     int lessonNo = 0;
     std::vector<std::string> words;
     std::vector<WordMeta> metas;  // parallel to words
+
+    // 界面显示名：有课名时为「第N课：课名」，否则返回原 label。
+    std::string displayLabel() const {
+        if (!title.empty()) return label + "：" + title;
+        return label;
+    }
 };
 
 struct Unit {

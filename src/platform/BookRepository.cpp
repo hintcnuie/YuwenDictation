@@ -127,6 +127,9 @@ bool loadWordBook(const std::filesystem::path& dataDir, WordBook& out,
                 if (const JsonValue* label = sectionValue.find("label")) {
                     section.label = label->asString();
                 }
+                if (const JsonValue* title = sectionValue.find("title")) {
+                    section.title = title->asString();
+                }
                 if (const JsonValue* type = sectionValue.find("type")) {
                     section.type = type->asString();
                 }

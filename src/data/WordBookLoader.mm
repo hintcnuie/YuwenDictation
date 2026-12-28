@@ -115,6 +115,7 @@ WordMeta parseMeta(NSDictionary* dict) {
                 if (![sectionDict isKindOfClass:[NSDictionary class]]) continue;
                 Section section;
                 section.label = toStd(sectionDict[@"label"]);
+                section.title = toStd(sectionDict[@"title"]);
                 section.type = toStd(sectionDict[@"type"]);
                 id lessonNo = sectionDict[@"lesson_num"] ?: sectionDict[@"lesson_no"];
                 section.lessonNo = [lessonNo intValue];
