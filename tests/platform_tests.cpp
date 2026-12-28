@@ -243,6 +243,35 @@ void testWordBook() {
               book.units[0].sections[0].metas.size(),
           "section words/metas stay parallel");
 
+    // 老师拼音卷第5-6页：第21/24/25课词序
+    auto findLesson = [&](int lessonNo) -> const Section* {
+        for (const Unit& unit : book.units) {
+            for (const Section& sec : unit.sections) {
+                if (sec.lessonNo == lessonNo) return &sec;
+            }
+        }
+        return nullptr;
+    };
+    if (const Section* l21 = findLesson(21)) {
+        check(l21->words.size() == 13, "lesson 21 has 13 words");
+        check(l21->words[5] == "充分" && l21->words[10] == "通情达理",
+              "lesson 21 follows teacher sheet order");
+    } else {
+        check(false, "lesson 21 found");
+    }
+    if (const Section* l24 = findLesson(24)) {
+        check(l24->words.size() == 12 && l24->words.back() == "运动员",
+              "lesson 24 ends with 运动员");
+    } else {
+        check(false, "lesson 24 found");
+    }
+    if (const Section* l25 = findLesson(25)) {
+        check(l25->words.size() == 14 && l25->words.back() == "若有所思",
+              "lesson 25 ends with 若有所思");
+    } else {
+        check(false, "lesson 25 found");
+    }
+
     std::map<std::string, std::string> pinyin;
     const std::filesystem::path pinyinFile = dataDir / "pinyin.json";
     check(loadPinyinTable(pinyinFile, pinyin, &error),
@@ -251,6 +280,16 @@ void testWordBook() {
     check(!pinyin["霎时"].empty() && pinyin["霎时"].rfind("sh", 0) == 0,
           "pinyin 霎时 starts with sh");
     check(pinyin.size() >= std::size_t{220}, "pinyin table covers the word book");
+    // 拼音卷第5-6页订正：轻声、多音字与易错读音
+    check(pinyin["拳头"] == "quán tóu", "pinyin 拳头 quán tóu");
+    check(pinyin["鞋子"] == "xié zi", "pinyin 鞋子 neutral zi");
+    check(pinyin["胳膊"] == "gē bo", "pinyin 胳膊 neutral bo");
+    check(pinyin["角色"] == "jué sè", "pinyin 角色 jué sè");
+    check(pinyin["主意"] == "zhǔ yi", "pinyin 主意 neutral yi");
+    check(pinyin["充分"] == "chōng fèn", "pinyin 充分 chōng fèn");
+    check(pinyin["芋头"] == "yù tou", "pinyin 芋头 neutral tou");
+    check(pinyin["干脆"] == "gān cuì", "pinyin 干脆 gān cuì");
+    check(pinyin["惩处"] == "chéng chǔ", "pinyin 惩处 chéng chǔ");
 
     const std::filesystem::path missing = dataDir / "missing.json";
     check(!loadPinyinTable(missing, pinyin, &error) && pinyin.empty(),
