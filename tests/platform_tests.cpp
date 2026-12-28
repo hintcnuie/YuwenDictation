@@ -242,6 +242,16 @@ void testWordBook() {
     check(book.units[0].sections[0].words.size() ==
               book.units[0].sections[0].metas.size(),
           "section words/metas stay parallel");
+    check(book.focusWordCount() == std::size_t{22},
+          "word book has 22 focus words from difficulty/risk");
+    check(book.isFocusWord("霎时") && !book.isFocusWord("奇观"),
+          "focus word lookup uses error analysis");
+    check(book.metaFor("陵墓") != nullptr && book.metaFor("陵寝") == nullptr,
+          "word book matches teacher sheet 陵墓");
+    const auto firstOrder = book.units[0].sections[0].practiceOrder();
+    check(!firstOrder.empty() &&
+              book.units[0].sections[0].words[firstOrder[0]] == "霎时",
+          "lesson 1 practices focus word 霎时 first");
 
     // 老师拼音卷第5-6页：第21/24/25课词序
     auto findLesson = [&](int lessonNo) -> const Section* {
